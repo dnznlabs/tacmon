@@ -6,7 +6,7 @@ by **Ðenizen.** // dxnzn.wei
 
 `tacmon` is for operators: it watches the services **you run** for [Tacit](https://tacit.finance), on the machine you run them on, in the spirit of `htop` and `k9s`. It is not a way to watch Tacit in general: without a service of your own beside it, it has nothing to show. See [Who It Is For](#who-it-is-for).
 
-It is built in two levels: a **monitor** per kind of service, and each monitor's **pages**. Today there are three: `fast-bridge`, for a fast bridge liquidity provider, `btc-eth`, for a provider of Bitcoin for ETH, and `prover`, for the Tacit prover. Each is read only: it never sees a service's key and never changes a service. Where keeping a service stocked needs the key, it prints the command and a separate tool runs it ([fast bridge](docs/fast-bridge.md#maintenance), [BTC-ETH](docs/btc-eth.md#maintenance)).
+It has a **monitor** per kind of service, each with its own **pages**: one for a fast bridge liquidity provider, one for a provider of Bitcoin for ETH, and one for the Tacit prover ([Monitors](#monitors)). Every monitor is read only: it never sees a service's key and never changes a service. Where keeping a service stocked needs the key, it prints the command and a separate tool runs it.
 
 ![tacmon running on its demo data: the start screen, each page of the fast bridge monitor, then the BTC-ETH overview and the prover's pages](docs/demo/demo.gif)
 
@@ -31,7 +31,7 @@ Every monitor is **off until you turn it on** in the configuration, because each
 |:---|:---|:---|
 | `pre-mvp` | `0.1.0-alpha` | `fast-bridge`, `btc-eth`, `prover` |
 
-This is pre-release software. The fast bridge pages have been checked against one live provider and against made-up data (`--demo`); the interactive screen has had little use beyond that. The `btc-eth` monitor is newer still: it has been checked against made-up data and a provider that had not yet taken a swap. The `prover` monitor is the newest: it has been checked against made-up data and one live prover that was mining with nothing to prove, so its pages have not yet been seen with a real proof under way.
+This is pre-release software. Each monitor has been checked against made-up data (`--demo`) and one live service: a fast bridge provider, a BTC-ETH provider that had not yet taken a swap, and a prover that was mining with nothing to prove. The interactive screen has had little use beyond that.
 
 **Alpha software is alpha, act accordingly.** See [Disclaimer](#disclaimer).
 
@@ -41,107 +41,54 @@ Alpha software. No warranty. What `tacmon` shows is read from a provider's log, 
 
 ## Monitors
 
+Each is off until you turn it on in `~/.config/tacmon/config.toml`. Set up the way its guide describes, the two lines are the whole configuration. The guide has the rest: what it reads and assumes, every page, and the settings.
+
 ### Fast Bridge
 
-For one fast bridge liquidity provider, in both directions: a bridger's TAC on Bitcoin for pool TAC (forward), and pool TAC for a TAC note on Bitcoin (reverse). It reads the provider's log, its local API, its swap records and the public board.
-
-Turn it on in `~/.config/tacmon/config.toml`:
+One fast bridge liquidity provider, both directions: its capacity, swaps, fees, where it stands on the board, and the commands that keep it stocked.
 
 ```toml
 [fast_bridge]
 enabled = true
 ```
 
-It expects a provider set up as Tacit's instructions describe and kept running as a systemd unit named `tacit-fastbridge-lp`, with its API on `127.0.0.1:8787` and its data in `/var/lib/tacit-fastbridge-lp`. Set up that way, those two lines are the whole configuration; anything else is a setting.
-
-| KEY | PAGE | SHOWS |
-|:---|:---|:---|
-| `1` | Overview | a section for each direction (free, promised, held, received, incoming, fees earned, swaps open and done), then the provider's addresses in full |
-| `2` | Log | the provider's log as a feed; `w` for warnings only |
-| `3` | Swaps | open and finished swaps of both directions (way, phase, amounts, fee, deadline) |
-| `4` | Demand | bridgers waiting on the board, and why you are or are not taking each |
-| `5` | Market | every provider on the board, cheapest first; `d` switches between the forward terms and the reverse ones |
-| `6` | Advisor | the forward fee and size against what is waiting now, and the reverse fee against other providers' |
-| `7` | Maint | each direction's state, terms and what is at its address, the TAC forward swaps left at the main address, and what to do next, as commands |
-| `8` | Tx | the Bitcoin transactions of your recent swaps and at your two addresses, with their status and fee rate, and each forward swap's pool lock on Ethereum; `enter` copies a link to the picked one |
-
-The Maintenance page prints the commands that keep the two directions stocked; `scripts/helpers/fast-bridge`, which holds the key, runs them, never tacmon.
-
-**[The fast bridge monitor](docs/fast-bridge.md)** has the rest: what it assumes and how to point it at a provider run another way, every page, the settings, stuck and silent transactions, the Maintenance commands, and running the provider as a service.
+**[The fast bridge monitor](docs/fast-bridge.md)**
 
 ### BTC-ETH
 
-For one provider of Bitcoin for ETH (a fast bridge provider in pair mode), in both directions: a user's sats for pool ETH, and pool ETH for sats. It reads the provider's log, its local API, its swap records and the public board.
-
-Turn it on in `~/.config/tacmon/config.toml`:
+One provider of Bitcoin for ETH, both directions: what it can take, its swaps and books, its price, and where its fee stands among the others.
 
 ```toml
 [btc_eth]
 enabled = true
 ```
 
-It expects a provider made with Tacit's `setup.mjs` and kept running as a systemd unit named `tacit-fastbridge-lp-btc`, with its API on `127.0.0.1:8788` and its data in `/var/lib/tacit-fastbridge-lp-btc`.
-
-| KEY | PAGE | SHOWS |
-|:---|:---|:---|
-| `1` | Overview | a section for each direction, one for the swaps under way and the books (fees, net, price, lean), then the provider's addresses in full |
-| `2` | Log | the provider's log as a feed; `w` for warnings only |
-| `3` | Swaps | open and finished swaps of both directions (way, phase, sats, ETH, the rate each trades at, the fee counted for it, deadline) |
-| `4` | Books | the provider's own accounting: fees, costs, losses and net, its ETH notes and sats, the target, the lean and buybacks |
-| `5` | Market | every provider of the pair on the board, cheapest first; `d` switches direction |
-| `6` | Advisor | where its fee stands at the smallest and the largest swap it takes, what a swap costs it by its books, and from what size its fee covers that |
-| `7` | Maint | both directions' state, what is short, and the commands that fix it; `c` copies the picked one |
-| `8` | Tx | the Bitcoin transactions of its swaps and, with an explorer set, of its addresses: status, fee rate, and which are stuck; its pool locks on Ethereum where an RPC and the pool contract are set |
-
-**[The BTC-ETH monitor](docs/btc-eth.md)** has the rest: what it assumes, the two units, the header, every page, the Maintenance commands, the settings, and what it does not show yet.
+**[The BTC-ETH monitor](docs/btc-eth.md)**
 
 ### Prover
 
-For the Tacit prover (`tacit-prover`) on this machine: the proofs it makes, its mining of the proof pool, its salt grinding, and the help desk and ceremony it serves when idle. It reads the prover's local API, its log, two files in its directory and what the machine gives it, and nothing outside the machine unless you set `pool_api`.
-
-Turn it on in `~/.config/tacmon/config.toml`:
+The Tacit prover on this machine: what it is proving and how far along, the proofs it has made, its mining and salt grinding, and the memory it has to work in.
 
 ```toml
 [prover]
 enabled = true
 ```
 
-It expects a prover installed with `tacit-prover install` and running as your systemd user unit `tacit-prover`, with its API on `127.0.0.1:47815` and its directory at `~/.tacit-prover`.
+**[The prover monitor](docs/prover.md)**
 
-| KEY | PAGE | SHOWS |
-|:---|:---|:---|
-| `1` | Overview | whether it answers, what it is at now and how far along, how long a proof takes here, the memory it holds and the machine has left |
-| `2` | Log | the prover's log as a feed; `w` for warnings only |
-| `3` | Proofs | every proof the log reaches: whose, whether it was proved, how long it took, what came of it |
-| `4` | Mining | the proof pool and the salt grinding: on or off, the job under way, what the pool last said and, where asked, how much work it has, rate and shares, then the pool's proofs that ended |
-| `5` | Idle | the help desk and the ceremony: on or off, what each waits for, and why not now |
-
-It only ever sends the prover `GET`s, so it cannot start a proof or switch a job on or off.
-
-**[The prover monitor](docs/prover.md)** has the rest: what it reads and assumes, the header, every page, the settings, and what it does not show yet.
+In every monitor `1` is the Overview and `2` the log; `m` switches monitor when more than one is on.
 
 ## Requirements
 
 | | |
 |:---|:---|
-| **System** | Linux with systemd, on the machine the services run on. The defaults read each service's journal with `journalctl`; a service run another way works once its monitor's `log_cmd` points at its log |
-| **Access** | No root. The user running `tacmon` must be able to read each service's journal (the service's own user, or a member of `systemd-journal`) and its data directory. Running it as the user the services run as covers both |
-| **Network** | None for the services on this machine. HTTPS to the public board for the two provider monitors, and to whatever outside service you configure |
-| **To build** | A stable Rust toolchain (edition 2024, so 1.85 or newer) and a C compiler, which the TLS library needs. There are no packaged releases yet |
-| **Checked on** | Linux on x86-64 (CI) and on arm64. macOS and Windows are untried |
-
-### Terminal
-
-| | |
-|:---|:---|
-| **Needs** | UTF-8 and 256 colours. Nearly every current terminal has both |
-| **For the start screen** | A font with braille glyphs. Without one it draws blank: `--no-splash`, or `splash = false`, skips it |
-| **For `c` and `enter` to copy** | A terminal that takes OSC 52, the escape that sets the clipboard. kitty, WezTerm, iTerm2, Alacritty, foot and Windows Terminal do; inside tmux it needs `set -g set-clipboard on`. Where it is not taken, nothing is copied and nothing else breaks |
-| **Smallest that works** | 80 × 24. Every page draws, headers wrap, Overview scrolls, and tables drop their rightmost columns |
-| **Comfortable** | 140 × 30: every table shows whole, and the Overview page puts the two directions side by side |
-| **Ideal** | 150 × 40: all of the Overview page shows at once, with no scrolling. The recording above is 150 × 38 |
-
-The list of terminals for copying is from what each documents, not from a test of each here.
+| **System** | Linux with systemd, on the machine the services run on. A service run another way works once its monitor's `log_cmd` points at its log |
+| **Access** | No root. Read access to each service's journal and data directory: running `tacmon` as the user the services run as covers both |
+| **Network** | None for the services themselves. HTTPS to the public board for the provider monitors, and to whatever outside service you configure |
+| **To build** | A stable Rust toolchain (1.85 or newer) and a C compiler. There are no packaged releases yet |
+| **Checked on** | Linux on x86-64 (CI) and arm64. macOS and Windows are untried |
+| **Terminal** | UTF-8 and 256 colours. A font with braille glyphs for the start screen (`--no-splash` skips it). OSC 52 for `c` and `enter` to copy: kitty, WezTerm, iTerm2, Alacritty, foot and Windows Terminal document it; tmux needs `set -g set-clipboard on` |
+| **Terminal size** | 80 × 24 works: headers wrap, Overview scrolls, tables drop their rightmost columns. 140 × 30 shows every table whole. 150 × 40 is ideal: all of Overview at once |
 
 ## Usage
 
@@ -150,16 +97,18 @@ There are no packaged releases yet. Build it with a Rust toolchain: `make build`
 ```bash
 tacmon                        # Watch the services on this machine: the monitors your configuration turns on
 tacmon --demo                 # Made-up data: nothing is read from this machine or the network
-tacmon --snapshot demand      # One page as plain text, for scripts and bug reports (pages by tab name: log, maint, tx; the longer old names still work)
+tacmon --snapshot swaps       # One page as plain text, for scripts and bug reports: PAGE or MONITOR/PAGE
 tacmon --no-splash             # Skip the animated start screen
 tacmon --print-config         # The effective configuration, as TOML
 ```
 
 ### Configuration
 
-`~/.config/tacmon/config.toml`, or `--config FILE`. [`config.example.toml`](config.example.toml) is the defaults. `[theme]` belongs to the tool, and each monitor has a section of its own (`[fast_bridge]`, `[btc_eth]`, `[prover]`).
+`~/.config/tacmon/config.toml`, or `--config FILE`. [`config.example.toml`](config.example.toml) is every setting at its default, and `tacmon --print-config` writes the same.
 
-`[shared]` holds the outside services the two provider monitors can use, so they are written once: `eth_rpc`, `pool_contract`, `eth_explorer` and `btc_explorer`. A monitor uses a shared one wherever its own setting of that name is empty, and its own wins where it is set. Setting one under `[shared]` turns that read on for every enabled monitor, and each sends it what its guide says.
+With no monitor on, `tacmon` reads nothing: it prints where the configuration goes and the lines for each monitor, and exits with status 2.
+
+`[shared]` holds the outside services the two provider monitors can both use, so they are written once. A monitor's own setting wins where it is set:
 
 ```toml
 [shared]
@@ -174,21 +123,7 @@ enabled = true
 btc_explorer = "https://mempool.space/api"   # this monitor's own wins
 ```
 
-Every monitor is off by default, so the file needs at least the line that turns one on:
-
-```bash
-mkdir -p ~/.config/tacmon
-tacmon --print-config > ~/.config/tacmon/config.toml    # every setting at its default, the same as config.example.toml
-```
-
-```toml
-[fast_bridge]
-enabled = true
-```
-
-With no monitor on, `tacmon` starts nothing and reads nothing: it prints where the configuration is or goes and the line for each monitor, and exits with status 2. With more than one on, `m` switches between them.
-
-Nothing leaves the machine that you did not configure. The settings that ask an outside service for something (an Ethereum RPC, a Bitcoin explorer) or run a command with the provider's key are empty by default, and each monitor's guide ([fast bridge](docs/fast-bridge.md#settings), [BTC-ETH](docs/btc-eth.md#settings)) says what each one sends. The `prover` monitor has one, `pool_api`, which asks the proof pool how much work it has ([prover](docs/prover.md#settings)).
+Nothing leaves the machine that you did not configure. Every setting that asks an outside service for something, or runs a command with a provider's key, is empty by default, and each monitor's guide says what it sends.
 
 ## Security
 
