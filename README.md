@@ -99,6 +99,29 @@ It only ever sends the prover `GET`s, so it cannot start a proof or switch a job
 
 **[The prover monitor](docs/prover.md)** has the rest: what it reads and assumes, the header, every page, the settings, and what it does not show yet.
 
+## Requirements
+
+| | |
+|:---|:---|
+| **System** | Linux with systemd, on the machine the services run on. The defaults read each service's journal with `journalctl`; a service run another way works once its monitor's `log_cmd` points at its log |
+| **Access** | No root. The user running `tacmon` must be able to read each service's journal (the service's own user, or a member of `systemd-journal`) and its data directory. Running it as the user the services run as covers both |
+| **Network** | None for the services on this machine. HTTPS to the public board for the two provider monitors, and to whatever outside service you configure |
+| **To build** | A stable Rust toolchain (edition 2024, so 1.85 or newer) and a C compiler, which the TLS library needs. There are no packaged releases yet |
+| **Checked on** | Linux on x86-64 (CI) and on arm64. macOS and Windows are untried |
+
+### Terminal
+
+| | |
+|:---|:---|
+| **Needs** | UTF-8 and 256 colours. Nearly every current terminal has both |
+| **For the start screen** | A font with braille glyphs. Without one it draws blank: `--no-splash`, or `splash = false`, skips it |
+| **For `c` and `enter` to copy** | A terminal that takes OSC 52, the escape that sets the clipboard. kitty, WezTerm, iTerm2, Alacritty, foot and Windows Terminal do; inside tmux it needs `set -g set-clipboard on`. Where it is not taken, nothing is copied and nothing else breaks |
+| **Smallest that works** | 80 × 24. Every page draws, headers wrap, Overview scrolls, and tables drop their rightmost columns |
+| **Comfortable** | 140 × 30: every table shows whole, and the Overview page puts the two directions side by side |
+| **Ideal** | 150 × 40: all of the Overview page shows at once, with no scrolling. The recording above is 150 × 38 |
+
+The list of terminals for copying is from what each documents, not from a test of each here.
+
 ## Usage
 
 There are no packaged releases yet. Build it with a Rust toolchain: `make build` leaves the binary at `target/release/tacmon`.
