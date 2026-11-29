@@ -1,7 +1,8 @@
-//! What every monitor reads from this machine alike: a command's output line by line, and a directory of JSON records.
+//! What every monitor reads from this machine alike: a command's output, followed line by line or run once, one
+//! file by name, and a directory of JSON records.
 
 use super::ports::QUEUE;
-use anyhow::bail;
+use anyhow::{Context, bail};
 use std::{path::Path, process::Stdio, time::Duration};
 use tokio::{
     io::{AsyncBufRead, AsyncBufReadExt, AsyncReadExt, BufReader},
@@ -33,6 +34,20 @@ async fn record(p: &Path) -> Option<Vec<u8>> {
     let mut bytes = Vec::new();
     file.take(MAX_RECORD + 1).read_to_end(&mut bytes).await.ok()?;
     u64::try_from(bytes.len()).is_ok_and(|n| n <= MAX_RECORD).then_some(bytes)
+}
+
+/// One file by name, whole: `None` when it is not there. A link, a pipe or a file over a record's size is a failed
+/// read, never a part of one.
+pub async fn file(p: &Path) -> anyhow::Result<Option<Vec<u8>>> {
+    match tokio::fs::symlink_metadata(p).await {
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(e) => return Err(e.into()),
+        Ok(_) => {}
+    }
+    match tokio::time::timeout(RECORD_WAIT, record(p)).await.ok().flatten() {
+        Some(bytes) => Ok(Some(bytes)),
+        None => bail!("not an ordinary file of a record's size"),
+    }
 }
 
 /// The `.json` records in one directory, read with `parse`, counting toward `seen` across directories. One that
@@ -109,6 +124,29 @@ async fn next_line(r: &mut (impl AsyncBufRead + Unpin)) -> std::io::Result<Optio
             return Ok(Some(String::from_utf8_lossy(&line).into_owned()));
         }
     }
+}
+
+/// One run of a command, with `more` after its own arguments: whether it succeeded, and what it printed, held to
+/// `max` bytes and to `wait`. The arguments are passed as a list, never through a shell.
+pub async fn run_once(cmd: &[String], more: &[&str], wait: Duration, max: u64) -> anyhow::Result<(bool, String)> {
+    let Some((prog, args)) = cmd.split_first() else { bail!("the command is empty") };
+    // no stdin: a sudo inside cannot stop to ask for a password, it fails instead
+    let mut child = tokio::process::Command::new(prog)
+        .args(args)
+        .args(more)
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .kill_on_drop(true)
+        .spawn()?;
+    let mut out = Vec::new();
+    let stdout = child.stdout.take().context("no stdout")?;
+    let read = async {
+        stdout.take(max).read_to_end(&mut out).await?;
+        child.wait().await
+    };
+    let status = tokio::time::timeout(wait, read).await.context("the command took too long")??;
+    Ok((status.success(), String::from_utf8_lossy(&out).into_owned()))
 }
 
 /// Follows a command's output: each line `parse` takes is sent on, and the command is started again five seconds

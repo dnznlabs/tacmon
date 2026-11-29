@@ -99,3 +99,41 @@ board_secs = 20
 files_secs = 5
 eth_secs = 60
 chain_secs = 120
+
+[prover]
+enabled = false
+url = "http://127.0.0.1:47815"
+data_dir = "~/.tacit-prover"
+log_cmd = [
+    "journalctl",
+    "--user",
+    "-u",
+    "tacit-prover",
+    "-o",
+    "short-unix",
+    "-f",
+    "-n",
+    "2000",
+]
+unit_cmd = [
+    "systemctl",
+    "--user",
+    "show",
+    "tacit-prover",
+    "-p",
+    "ActiveState",
+    "-p",
+    "MemoryCurrent",
+    "-p",
+    "MemoryPeak",
+    "-p",
+    "CPUUsageNSec",
+    "-p",
+    "NRestarts",
+]
+pool_api = ""
+
+[prover.refresh]
+api_secs = 2
+files_secs = 10
+pool_secs = 60

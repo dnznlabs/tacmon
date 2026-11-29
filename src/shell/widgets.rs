@@ -4,7 +4,7 @@ use super::theme::Theme;
 use ratatui::{
     layout::Constraint,
     style::{Modifier, Style},
-    text::Span,
+    text::{Line, Span},
     widgets::{Block, Cell, Row, Table},
 };
 
@@ -34,8 +34,37 @@ pub fn window<T>(rows: Vec<T>, scroll: usize) -> Vec<T> {
     rows.into_iter().skip(skip).collect()
 }
 
+/// Fills lines with groups, starting a new line when the next group would not fit. A group is never split: a
+/// figure cut off at the edge of the terminal reads as a smaller figure. A group that starts with the divider
+/// loses it at the start of a line, where it would separate nothing.
+pub fn flow(groups: Vec<Vec<Span<'static>>>, width: u16) -> Vec<Line<'static>> {
+    const GAP: &str = "   ";
+    const DIVIDER: &str = "│  ";
+    let mut lines: Vec<Line> = Vec::new();
+    for mut group in groups.into_iter().filter(|g| !g.is_empty()) {
+        let wide = Line::from(group.clone()).width();
+        match lines.last_mut() {
+            Some(line) if line.width() + GAP.len() + wide <= usize::from(width) => {
+                line.spans.push(Span::raw(GAP));
+                line.spans.extend(group);
+            }
+            _ => {
+                if let Some(first) = group.first_mut()
+                    && let Some(rest) = first.content.strip_prefix(DIVIDER)
+                {
+                    first.content = rest.to_string().into();
+                }
+                lines.push(Line::from(group));
+            }
+        }
+    }
+    lines
+}
+
 #[cfg(test)]
 mod tests {
+    use super::*;
+
     use ratatui::{Terminal, backend::TestBackend, widgets::Paragraph};
 
     /// Every page draws text from the board and the log through ratatui. This holds ratatui to what SECURITY.md
@@ -50,5 +79,16 @@ mod tests {
         let drawn: String = term.backend().buffer().content().iter().map(|c| c.symbol()).collect();
         assert!(drawn.contains("name") && drawn.contains("bell"));
         assert!(!drawn.chars().any(char::is_control), "{drawn:?}");
+    }
+
+    #[test]
+    fn a_group_that_does_not_fit_starts_a_line_whole_and_without_its_divider() {
+        let groups = || vec![vec![Span::raw("made 12")], vec![Span::raw("│  waiting 3")], vec![]];
+
+        let (wide, narrow) = (flow(groups(), 40), flow(groups(), 12));
+
+        let text = |ls: &[Line]| ls.iter().map(|l| l.spans.iter().map(|s| s.content.as_ref()).collect::<String>()).collect::<Vec<_>>();
+        assert_eq!(text(&wide), ["made 12   │  waiting 3"]);
+        assert_eq!(text(&narrow), ["made 12", "waiting 3"]);
     }
 }

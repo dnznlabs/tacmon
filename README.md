@@ -6,9 +6,9 @@ by **Ðenizen.** // dxnzn.wei
 
 `tacmon` is for operators: it watches the services **you run** for [Tacit](https://tacit.finance), on the machine you run them on, in the spirit of `htop` and `k9s`. It is not a way to watch Tacit in general: without a service of your own beside it, it has nothing to show. See [Who It Is For](#who-it-is-for).
 
-It is built in two levels: a **monitor** per kind of service, and each monitor's **pages**. Today there are two: `fast-bridge`, for a fast bridge liquidity provider, and `btc-eth`, for a provider of Bitcoin for ETH. Each is read only: it never sees a service's key and never changes a service. Where keeping a service stocked needs the key, it prints the command and a separate tool runs it ([fast bridge](docs/fast-bridge.md#maintenance), [BTC-ETH](docs/btc-eth.md#maintenance)).
+It is built in two levels: a **monitor** per kind of service, and each monitor's **pages**. Today there are three: `fast-bridge`, for a fast bridge liquidity provider, `btc-eth`, for a provider of Bitcoin for ETH, and `prover`, for the Tacit prover. Each is read only: it never sees a service's key and never changes a service. Where keeping a service stocked needs the key, it prints the command and a separate tool runs it ([fast bridge](docs/fast-bridge.md#maintenance), [BTC-ETH](docs/btc-eth.md#maintenance)).
 
-![tacmon running on its demo data: the start screen, then each page of the fast bridge monitor](docs/demo/demo.gif)
+![tacmon running on its demo data: the start screen, each page of the fast bridge monitor, then the BTC-ETH overview and the prover's pages](docs/demo/demo.gif)
 
 ## Who It Is For
 
@@ -29,9 +29,9 @@ Every monitor is **off until you turn it on** in the configuration, because each
 
 | STATUS | VERSION | MONITORS |
 |:---|:---|:---|
-| `pre-mvp` | `0.1.0-alpha` | `fast-bridge`, `btc-eth` |
+| `pre-mvp` | `0.1.0-alpha` | `fast-bridge`, `btc-eth`, `prover` |
 
-This is pre-release software. The fast bridge pages have been checked against one live provider and against made-up data (`--demo`); the interactive screen has had little use beyond that. The `btc-eth` monitor is newer still: it has been checked against made-up data and a provider that had not yet taken a swap.
+This is pre-release software. The fast bridge pages have been checked against one live provider and against made-up data (`--demo`); the interactive screen has had little use beyond that. The `btc-eth` monitor is newer still: it has been checked against made-up data and a provider that had not yet taken a swap. The `prover` monitor is the newest: it has been checked against made-up data and one live prover that was mining with nothing to prove, so its pages have not yet been seen with a real proof under way.
 
 **Alpha software is alpha, act accordingly.** See [Disclaimer](#disclaimer).
 
@@ -79,6 +79,24 @@ Turn it on with `enabled = true` under `[btc_eth]`. It expects a provider made w
 
 **[The BTC-ETH monitor](docs/btc-eth.md)** has the rest: what it assumes, the two units, the header, every page, the Maintenance commands, the settings, and what it does not show yet.
 
+### Prover
+
+For the Tacit prover (`tacit-prover`) on this machine: the proofs it makes, its mining of the proof pool, its salt grinding, and the help desk and ceremony it serves when idle. It reads the prover's local API, its log, two files in its directory and what the machine gives it, and nothing outside the machine unless you set `pool_api`.
+
+Turn it on with `enabled = true` under `[prover]`. It expects a prover installed with `tacit-prover install` and running as your systemd user unit `tacit-prover`, with its API on `127.0.0.1:47815` and its directory at `~/.tacit-prover`.
+
+| KEY | PAGE | SHOWS |
+|:---|:---|:---|
+| `1` | Overview | whether it answers, what it is at now and how far along, how long a proof takes here, the memory it holds and the machine has left, latest warnings |
+| `2` | Log | the prover's log as a feed; `w` for warnings only |
+| `3` | Proofs | every proof the log reaches: whose, whether it was proved, how long it took, what came of it |
+| `4` | Mining | the proof pool and the salt grinding: on or off, the job under way, what the pool last said and, where asked, how much work it has, rate and shares, then the pool's proofs that ended |
+| `5` | Idle | the help desk and the ceremony: on or off, what each waits for, and why not now |
+
+It only ever sends the prover `GET`s, so it cannot start a proof or switch a job on or off.
+
+**[The prover monitor](docs/prover.md)** has the rest: what it reads and assumes, the header, every page, the settings, and what it does not show yet.
+
 ## Usage
 
 There are no packaged releases yet. Build it with a Rust toolchain: `make build` leaves the binary at `target/release/tacmon`.
@@ -93,9 +111,9 @@ tacmon --print-config         # The effective configuration, as TOML
 
 ### Configuration
 
-`~/.config/tacmon/config.toml`, or `--config FILE`. [`config.example.toml`](config.example.toml) is the defaults. `[theme]` belongs to the tool, and each monitor has a section of its own (`[fast_bridge]`, `[btc_eth]`).
+`~/.config/tacmon/config.toml`, or `--config FILE`. [`config.example.toml`](config.example.toml) is the defaults. `[theme]` belongs to the tool, and each monitor has a section of its own (`[fast_bridge]`, `[btc_eth]`, `[prover]`).
 
-`[shared]` holds the outside services both monitors can use, so they are written once: `eth_rpc`, `pool_contract`, `eth_explorer` and `btc_explorer`. A monitor uses a shared one wherever its own setting of that name is empty, and its own wins where it is set. Setting one under `[shared]` turns that read on for every enabled monitor, and each sends it what its guide says.
+`[shared]` holds the outside services the two provider monitors can use, so they are written once: `eth_rpc`, `pool_contract`, `eth_explorer` and `btc_explorer`. A monitor uses a shared one wherever its own setting of that name is empty, and its own wins where it is set. Setting one under `[shared]` turns that read on for every enabled monitor, and each sends it what its guide says.
 
 ```toml
 [shared]
@@ -124,7 +142,7 @@ enabled = true
 
 With no monitor on, `tacmon` starts nothing and reads nothing: it prints where the configuration is or goes and the line for each monitor, and exits with status 2. With more than one on, `m` switches between them.
 
-Nothing leaves the machine that you did not configure. The settings that ask an outside service for something (an Ethereum RPC, a Bitcoin explorer) or run a command with the provider's key are empty by default, and each monitor's guide ([fast bridge](docs/fast-bridge.md#settings), [BTC-ETH](docs/btc-eth.md#settings)) says what each one sends.
+Nothing leaves the machine that you did not configure. The settings that ask an outside service for something (an Ethereum RPC, a Bitcoin explorer) or run a command with the provider's key are empty by default, and each monitor's guide ([fast bridge](docs/fast-bridge.md#settings), [BTC-ETH](docs/btc-eth.md#settings)) says what each one sends. The `prover` monitor has one, `pool_api`, which asks the proof pool how much work it has ([prover](docs/prover.md#settings)).
 
 ## Security
 
@@ -142,6 +160,7 @@ tacmon is read only: the binary never sees a key, signs nothing and writes nothi
 | [Example Configuration](config.example.toml) | Every setting, at its default |
 | [The Fast Bridge Monitor](docs/fast-bridge.md) | What it reads and assumes, its pages and settings, transactions, Maintenance, running the provider as a service, and what of the Ethereum side can be shown |
 | [The BTC-ETH Monitor](docs/btc-eth.md) | What it reads and assumes, its units, pages and settings, and what it does not show yet |
+| [The Prover Monitor](docs/prover.md) | What it reads and assumes, its pages and settings, and what it does not show yet |
 | [Security](SECURITY.md) | What tacmon is trusted with, the threat model, and the claims the reviews attack |
 | [Audits](audits/README.md) | How the self-review works, its limits, and every past review |
 
