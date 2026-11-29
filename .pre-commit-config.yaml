@@ -1,4 +1,4 @@
-default_install_hook_types: [pre-commit, post-commit]
+default_install_hook_types: [pre-commit, commit-msg, post-commit]
 
 # Nothing that rewrites files: auto-fixing hooks stash mid-commit and collide
 # with the index.lock `git commit` already holds.
@@ -27,6 +27,17 @@ repos:
         pass_filenames: false
         always_run: true
         stages: [pre-commit]
+      # The only stage that sees the final message and can still refuse it.
+      # `pass_filenames` is left at its default here, unlike the two scripts
+      # above: at this stage pre-commit passes the message file as the hook's
+      # only argument, and `pass_filenames: false` passes nothing, so every
+      # commit fails on an unbound $1. Measured, not assumed.
+      - id: custom-commit-msg-script
+        name: Custom Commit Msg Script
+        language: unsupported_script
+        entry: ./scripts/commit-msg.sh
+        always_run: true
+        stages: [commit-msg]
       - id: custom-post-commit-script
         name: Custom Post Commit Script
         language: unsupported_script

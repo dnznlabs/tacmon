@@ -109,9 +109,9 @@ A change is not done until the documents describing what it changed are updated 
 - **Subject under 72 characters.** For a small change that is the whole message.
 - **A body only when the subject is not enough:** a sentence or two of why. Not the diff, not what was tried first, not how it was verified.
 - Point at updated documents where it helps: `See: SECURITY.md`.
-- An agent ends its commits with `Co-Authored-By: <model> <noreply@anthropic.com>`, and commits or pushes only when asked.
+- Commits carry no `Co-Authored-By:` line. An agent commits or pushes only when asked.
 - Contributors work on a branch and open a pull request. CI (`.github/workflows/ci.yml`) runs `make lint`, `make test` and a locked release build on every pull request; all three must pass.
-- **Hooks check and report; they never rewrite files.** `scripts/pre-commit.sh` runs `cargo fmt --check` and clippy. Run `make fmt` yourself.
+- **Hooks check and report; they never rewrite files.** `scripts/pre-commit.sh` runs `cargo fmt --check` and clippy. Run `make fmt` yourself. `scripts/commit-msg.sh` refuses a subject with no type or over 72 characters, and a `!` without its footer.
 - **Nothing private in a tracked file:** no keys, tokens, RPC URLs with credentials, or personal details. A hook scans each commit for secrets.
 - **A plain clone must work.** A tracked file may reach for `../shared`, but a missing checkout is a no-op, never a failure. Without it `make init` installs the devbox packages and the git hooks itself.
 
