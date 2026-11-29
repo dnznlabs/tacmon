@@ -49,13 +49,14 @@ Turn it on with `enabled = true` under `[fast_bridge]`. It expects a provider se
 
 | KEY | PAGE | SHOWS |
 |:---|:---|:---|
-| `1` | Overview | open and finished swaps of both directions (way, phase, amounts, fee, deadline), latest warnings |
+| `1` | Overview | a section for each direction (free, promised, held, received, incoming, fees earned, swaps open and done), then the provider's addresses in full |
 | `2` | Log | the provider's log as a feed; `w` for warnings only |
-| `3` | Demand | bridgers waiting on the board, and why you are or are not taking each |
-| `4` | Market | every provider on the board, cheapest first; `d` switches between the forward terms and the reverse ones |
-| `5` | Advisor | the forward fee and size against what is waiting now, and the reverse fee against other providers' |
-| `6` | Maint | each direction's state, terms and what is at its address, the TAC forward swaps left at the main address, and what to do next, as commands |
-| `7` | Tx | the Bitcoin transactions of your recent swaps and at your two addresses, with their status and fee rate, and each forward swap's pool lock on Ethereum; `enter` copies a link to the picked one |
+| `3` | Swaps | open and finished swaps of both directions (way, phase, amounts, fee, deadline) |
+| `4` | Demand | bridgers waiting on the board, and why you are or are not taking each |
+| `5` | Market | every provider on the board, cheapest first; `d` switches between the forward terms and the reverse ones |
+| `6` | Advisor | the forward fee and size against what is waiting now, and the reverse fee against other providers' |
+| `7` | Maint | each direction's state, terms and what is at its address, the TAC forward swaps left at the main address, and what to do next, as commands |
+| `8` | Tx | the Bitcoin transactions of your recent swaps and at your two addresses, with their status and fee rate, and each forward swap's pool lock on Ethereum; `enter` copies a link to the picked one |
 
 The Maintenance page prints the commands that keep the two directions stocked; `scripts/helpers/fast-bridge`, which holds the key, runs them, never tacmon.
 
@@ -69,13 +70,14 @@ Turn it on with `enabled = true` under `[btc_eth]`. It expects a provider made w
 
 | KEY | PAGE | SHOWS |
 |:---|:---|:---|
-| `1` | Overview | open and finished swaps of both directions (way, phase, sats, ETH, the rate each trades at, the fee counted for it, deadline), latest warnings |
+| `1` | Overview | a section for each direction, one for the swaps under way and the books (fees, net, price, lean), then the provider's addresses in full |
 | `2` | Log | the provider's log as a feed; `w` for warnings only |
-| `3` | Books | the provider's own accounting: fees, costs, losses and net, its ETH notes and sats, the target, the lean and buybacks |
-| `4` | Market | every provider of the pair on the board, cheapest first; `d` switches direction |
-| `5` | Advisor | where its fee stands at the smallest and the largest swap it takes, what a swap costs it by its books, and from what size its fee covers that |
-| `6` | Maint | both directions' state, what is short, and the commands that fix it; `c` copies the picked one |
-| `7` | Tx | the Bitcoin transactions of its swaps and, with an explorer set, of its addresses: status, fee rate, and which are stuck; its pool locks on Ethereum where an RPC and the pool contract are set |
+| `3` | Swaps | open and finished swaps of both directions (way, phase, sats, ETH, the rate each trades at, the fee counted for it, deadline) |
+| `4` | Books | the provider's own accounting: fees, costs, losses and net, its ETH notes and sats, the target, the lean and buybacks |
+| `5` | Market | every provider of the pair on the board, cheapest first; `d` switches direction |
+| `6` | Advisor | where its fee stands at the smallest and the largest swap it takes, what a swap costs it by its books, and from what size its fee covers that |
+| `7` | Maint | both directions' state, what is short, and the commands that fix it; `c` copies the picked one |
+| `8` | Tx | the Bitcoin transactions of its swaps and, with an explorer set, of its addresses: status, fee rate, and which are stuck; its pool locks on Ethereum where an RPC and the pool contract are set |
 
 **[The BTC-ETH monitor](docs/btc-eth.md)** has the rest: what it assumes, the two units, the header, every page, the Maintenance commands, the settings, and what it does not show yet.
 
@@ -87,7 +89,7 @@ Turn it on with `enabled = true` under `[prover]`. It expects a prover installed
 
 | KEY | PAGE | SHOWS |
 |:---|:---|:---|
-| `1` | Overview | whether it answers, what it is at now and how far along, how long a proof takes here, the memory it holds and the machine has left, latest warnings |
+| `1` | Overview | whether it answers, what it is at now and how far along, how long a proof takes here, the memory it holds and the machine has left |
 | `2` | Log | the prover's log as a feed; `w` for warnings only |
 | `3` | Proofs | every proof the log reaches: whose, whether it was proved, how long it took, what came of it |
 | `4` | Mining | the proof pool and the salt grinding: on or off, the job under way, what the pool last said and, where asked, how much work it has, rate and shares, then the pool's proofs that ended |

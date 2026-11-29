@@ -17,6 +17,7 @@ const MAX_LOG: usize = 5000;
 pub enum Page {
     Overview,
     Activity,
+    Swaps,
     Demand,
     Market,
     Advisor,
@@ -25,8 +26,8 @@ pub enum Page {
 }
 
 impl Page {
-    pub const ALL: [Page; 7] = [Page::Overview, Page::Activity, Page::Demand, Page::Market, Page::Advisor, Page::Maintenance, Page::Transactions];
-    pub const TITLES: [&'static str; 7] = ["Overview", "Log", "Demand", "Market", "Advisor", "Maint", "Tx"];
+    pub const ALL: [Page; 8] = [Page::Overview, Page::Activity, Page::Swaps, Page::Demand, Page::Market, Page::Advisor, Page::Maintenance, Page::Transactions];
+    pub const TITLES: [&'static str; 8] = ["Overview", "Log", "Swaps", "Demand", "Market", "Advisor", "Maint", "Tx"];
 }
 
 #[derive(Debug, Clone)]

@@ -10,7 +10,7 @@ use crate::{
     fmt::{dur, pct, short},
     shell::{
         theme::Theme,
-        widgets::{flow, light, panel, table, window},
+        widgets::{fact, flow, light, panel, scrolling, sections, table, window},
     },
 };
 use ratatui::{
@@ -43,9 +43,64 @@ fn lean(bps: i64) -> String {
     format!("{}{}", if bps < 0 { "−" } else { "+" }, pct(bps.unsigned_abs()))
 }
 
-/// The header at this width: each direction, then the books, then status, then where the provider is. Each starts
-/// its own line and takes more lines on a narrow terminal.
+type Group = Vec<Span<'static>>;
+
+/// What is known of the provider, in groups that are never split across lines. A group that opens with a dimmed
+/// label is that label's figure: the Overview page draws each as a row under its label.
+struct Summary {
+    forward: Vec<Group>,
+    reverse: Vec<Group>,
+    money: Vec<Group>,
+    status: Vec<Group>,
+    places: Vec<Group>,
+    /// How many of `reverse`'s first groups say whether that side is on and what it can take.
+    reverse_lead: usize,
+}
+
+/// The header at this width: what each direction can take now, then status. The rest is on the Overview page, so
+/// the header stays a few lines on any terminal.
 pub fn header_lines(st: &State, th: &Theme, width: u16) -> Vec<Line<'static>> {
+    let bold = Style::new().add_modifier(Modifier::BOLD);
+    let s = summary(st, th);
+    let mut now: Vec<Group> = Vec::new();
+    if let Some(can_take) = s.forward.into_iter().next() {
+        now.push([vec![Span::styled("BTC→ETH  ", bold)], can_take].concat());
+    }
+    for (i, mut group) in s.reverse.into_iter().take(s.reverse_lead).enumerate() {
+        // the side's name stands where the Overview page has the label "state"
+        if i == 0 {
+            group[0] = Span::styled("ETH→BTC  ", bold);
+            group.insert(0, Span::styled("│  ", th.dim()));
+        }
+        now.push(group);
+    }
+    [now, s.status].into_iter().flat_map(|row| flow(row, width)).collect()
+}
+
+/// The Overview page: each direction, then the money, then where the provider is, read from the top down.
+/// As one text, so the page scrolls as a whole. `width` decides whether the two directions stand side by side.
+fn overview_lines(st: &State, th: &Theme, width: u16) -> Vec<Line<'static>> {
+    const LABEL: usize = 17;
+    let s = summary(st, th);
+    let pane = |groups: Vec<Group>| groups.into_iter().filter(|g| !g.is_empty()).map(|g| fact(g, LABEL, th)).collect::<Vec<_>>();
+    sections(
+        vec![
+            ("BTC→ETH · a user's sats for pool ETH".to_string(), pane(s.forward)),
+            ("ETH→BTC · pool ETH for sats".to_string(), pane(s.reverse)),
+            ("Swaps and books".to_string(), pane(s.money)),
+            ("Provider".to_string(), pane(s.places)),
+        ],
+        width,
+        th,
+    )
+}
+
+fn overview(f: &mut Frame, area: Rect, st: &State, th: &Theme) {
+    let lines = overview_lines(st, th, area.width.saturating_sub(2));
+    scrolling(f, area, "Overview", lines, st.scroll[Page::Overview as usize], th);
+}
+
+fn summary(st: &State, th: &Theme) -> Summary {
     let bold = Style::new().add_modifier(Modifier::BOLD);
     let label = |s: &'static str| Span::styled(s, th.dim());
     let dash = || Span::styled("—", th.dim());
@@ -53,9 +108,8 @@ pub fn header_lines(st: &State, th: &Theme, width: u16) -> Vec<Line<'static>> {
     let ago = |at: Option<u64>| at.map_or_else(String::new, |at| format!(", {} ago", dur(st.now.saturating_sub(at))));
     let books = st.books.as_ref();
 
-    let forward = vec![
+    let mut forward = vec![
         vec![
-            Span::styled("BTC→ETH  ", bold),
             label("can take "),
             // a figure nothing has given yet is a dash, never a zero
             match st.terms.as_ref().map(|t| (t.available, t.min)) {
@@ -99,7 +153,7 @@ pub fn header_lines(st: &State, th: &Theme, width: u16) -> Vec<Line<'static>> {
     ];
 
     let mut reverse = vec![vec![
-        Span::styled("ETH→BTC  ", bold),
+        label("state "),
         // off and not answering are each said as such: neither is a side with nothing to sell
         match &st.reverse {
             Some(ReverseSide::On { .. }) => Span::styled("on", Style::new().fg(th.good)),
@@ -124,6 +178,8 @@ pub fn header_lines(st: &State, th: &Theme, width: u16) -> Vec<Line<'static>> {
         ]);
         reverse.push(vec![label("open "), Span::raw(format!("{}/{max_open}", open.map_or_else(|| "?".into(), |o| o.to_string())))]);
     }
+    // the state alone, or with what the side can take where it is on
+    let reverse_lead = reverse.len().min(2);
     // the sats it sells from, as its upkeep last counted them
     if let Some((s, at)) = st.sats_to_sell() {
         reverse.push(vec![
@@ -135,7 +191,6 @@ pub fn header_lines(st: &State, th: &Theme, width: u16) -> Vec<Line<'static>> {
 
     let (stake_sats, stake_eth) = st.at_stake();
     let mut money = vec![vec![
-        Span::styled("swaps    ", bold),
         label("under way "),
         if st.swaps_known() { Span::styled(format!("{} sats · {} ETH", sats(stake_sats), eth(stake_eth)), bold) } else { dash() },
     ]];
@@ -165,6 +220,19 @@ pub fn header_lines(st: &State, th: &Theme, width: u16) -> Vec<Line<'static>> {
         // unknown, not red, while the board itself is not answering
         vec![light(st.on_board(), th), label(" on board")],
         if st.ad_contested() { vec![bad("an ad that is not yours uses your key")] } else { vec![] },
+        vec![light(Some(st.swaps_ok), th), label(" records")],
+        vec![light(st.priced, th), label(" price")],
+        if st.priced == Some(false) { vec![bad("no price: it quotes nothing")] } else { vec![] },
+        match st.stuck().len() {
+            0 => vec![],
+            n => vec![Span::styled(format!("{n} of its transactions STUCK: see Tx"), Style::new().fg(th.bad).add_modifier(Modifier::BOLD))],
+        },
+        if !st.info_ok && st.terms.is_some() { vec![bad("/info not answering: terms and books are the last known")] } else { vec![] },
+        if st.terms.is_none() { vec![bad("the provider does not answer /info")] } else { vec![] },
+        if st.id.dry_run { vec![Span::styled("DRY RUN", Style::new().fg(th.warn))] } else { vec![] },
+        if st.healthy == Some(false) && !st.health_error.is_empty() { vec![Span::styled(st.health_error.clone(), Style::new().fg(th.bad))] } else { vec![] },
+    ];
+    forward.push(
         // the app takes the quote that pays the most, so where the fee stands is whether this provider is picked
         {
             let ranks: Vec<String> = st
@@ -181,6 +249,8 @@ pub fn header_lines(st: &State, th: &Theme, width: u16) -> Vec<Line<'static>> {
                 .collect();
             if ranks.is_empty() || !st.ads_ok { vec![] } else { vec![label("fee "), Span::raw(ranks.join(" · "))] }
         },
+    );
+    money.extend([
         // the newest quote the provider keeps a file of: one a user held or locked for, or an ETH→BTC one given. Not
         // the last quote given, which the provider writes nowhere: none kept says nothing of whether it is asked
         match st.quotes {
@@ -194,33 +264,22 @@ pub fn header_lines(st: &State, th: &Theme, width: u16) -> Vec<Line<'static>> {
             ],
             None => vec![],
         },
-        vec![light(Some(st.swaps_ok), th), label(" records")],
-        vec![
-            light(st.priced, th),
-            label(" price"),
-            match st.price() {
-                Some((p, at, whose)) => Span::styled(format!(" {} ETH/BTC ({whose}{})", price(p), ago(at)), th.dim()),
-                None => Span::raw(""),
-            },
-        ],
-        if st.priced == Some(false) { vec![bad("no price: it quotes nothing")] } else { vec![] },
+        match st.price() {
+            Some((p, at, whose)) => vec![label("price "), Span::raw(format!("{} ETH/BTC", price(p))), Span::styled(format!(" ({whose}{})", ago(at)), th.dim())],
+            None => vec![],
+        },
         match books.and_then(|b| b.lean_bps) {
             Some(l) if l != 0 => vec![label("lean "), Span::raw(lean(l))],
             _ => vec![],
         },
-        match st.stuck().len() {
-            0 => vec![],
-            n => vec![Span::styled(format!("{n} of its transactions STUCK: see Tx"), Style::new().fg(th.bad).add_modifier(Modifier::BOLD))],
-        },
-        if !st.info_ok && st.terms.is_some() { vec![bad("/info not answering: terms and books are the last known")] } else { vec![] },
-        if st.terms.is_none() { vec![bad("the provider does not answer /info")] } else { vec![] },
-        if st.id.dry_run { vec![Span::styled("DRY RUN", Style::new().fg(th.warn))] } else { vec![] },
-    ];
+    ]);
+    // whole, since the page has the room: an address is for copying, and for telling two apart
+    let named = |text: &str| if text.is_empty() { dash() } else { Span::raw(text.to_string()) };
     let places = vec![
-        vec![label("pool "), Span::raw(short(&st.id.pool_account, 8, 6))],
-        vec![label("bitcoin "), Span::raw(short(&st.id.bitcoin_address, 10, 6))],
-        if st.reverse_address.is_empty() { vec![] } else { vec![label("reverse "), Span::raw(short(&st.reverse_address, 10, 6))] },
-        vec![label("claim "), Span::raw(short(&st.id.claim_pub, 8, 6))],
+        vec![label("pool account "), named(&st.id.pool_account)],
+        vec![label("bitcoin address "), named(&st.id.bitcoin_address)],
+        if st.reverse_address.is_empty() { vec![] } else { vec![label("reverse address "), named(&st.reverse_address)] },
+        vec![label("claim key "), named(&st.id.claim_pub)],
         if st.shows_eth {
             vec![
                 label("gas ETH "),
@@ -232,9 +291,8 @@ pub fn header_lines(st: &State, th: &Theme, width: u16) -> Vec<Line<'static>> {
         } else {
             vec![]
         },
-        if st.healthy == Some(false) && !st.health_error.is_empty() { vec![Span::styled(st.health_error.clone(), Style::new().fg(th.bad))] } else { vec![] },
     ];
-    [forward, reverse, money, status, places].into_iter().flat_map(|row| flow(row, width)).collect()
+    Summary { forward, reverse, money, status, places, reverse_lead }
 }
 
 pub fn header(f: &mut Frame, area: Rect, st: &State, th: &Theme) {
@@ -244,7 +302,8 @@ pub fn header(f: &mut Frame, area: Rect, st: &State, th: &Theme) {
 pub fn page(f: &mut Frame, area: Rect, page: Page, st: &State, th: &Theme) {
     match page {
         Page::Overview => overview(f, area, st, th),
-        Page::Activity => activity(f, area, st, th, true),
+        Page::Activity => activity(f, area, st, th),
+        Page::Swaps => swaps(f, area, st, th),
         Page::Market => market(f, area, st, th),
         Page::Books => books(f, area, st, th),
         Page::Advisor => advisor(f, area, st, th),
@@ -264,8 +323,7 @@ fn pipeline(s: &Swap, th: &Theme) -> Line<'static> {
     Line::from(vec![Span::styled(dots, Style::new().fg(color)), Span::raw(format!(" {}", s.phase))])
 }
 
-fn overview(f: &mut Frame, area: Rect, st: &State, th: &Theme) {
-    let [top, bottom] = Layout::vertical([Constraint::Percentage(55), Constraint::Percentage(45)]).areas(area);
+fn swaps(f: &mut Frame, area: Rect, st: &State, th: &Theme) {
     let rows: Vec<Row> = st
         .swaps
         .iter()
@@ -321,21 +379,20 @@ fn overview(f: &mut Frame, area: Rect, st: &State, th: &Theme) {
         table(
             title,
             &["SWAP", "WAY", "PHASE", "       SATS", "       ETH", " ETH/BTC", "   FEE EARNED", "AGE", "DEADLINE", "LOCK TX"],
-            window(rows, st.scroll[Page::Overview as usize]),
+            window(rows, st.scroll[Page::Swaps as usize]),
             &widths,
             th,
         ),
-        top,
+        area,
     );
-    activity(f, bottom, st, th, false);
 }
 
-/// The log as a feed. `full` is the page (scrolls, filters); otherwise the overview's pane of the latest warnings.
-fn activity(f: &mut Frame, area: Rect, st: &State, th: &Theme, full: bool) {
-    let only_warn = if full { st.only_warn } else { true };
+/// The log as a feed: scrolls, and filters to warnings.
+fn activity(f: &mut Frame, area: Rect, st: &State, th: &Theme) {
+    let only_warn = st.only_warn;
     let lines: Vec<_> = st.log.iter().filter(|l| !only_warn || l.entry.level != Level::Info).collect();
     let height = area.height.saturating_sub(2) as usize;
-    let back = if full { st.scroll[Page::Activity as usize].min(lines.len().saturating_sub(height)) } else { 0 };
+    let back = st.scroll[Page::Activity as usize].min(lines.len().saturating_sub(height));
     let end = lines.len() - back;
     let text: Vec<Line> = lines[end.saturating_sub(height)..end]
         .iter()
@@ -361,10 +418,9 @@ fn activity(f: &mut Frame, area: Rect, st: &State, th: &Theme, full: bool) {
         })
         .collect();
     let filter = if only_warn { " · warnings only" } else { "" };
-    let title = match (full, back) {
-        (false, _) => " Warnings and alerts ".to_string(),
-        (true, 0) => format!(" Activity{filter} · following "),
-        (true, b) => format!(" Activity{filter} · {b} lines back "),
+    let title = match back {
+        0 => format!(" Activity{filter} · following "),
+        b => format!(" Activity{filter} · {b} lines back "),
     };
     f.render_widget(Paragraph::new(text).block(panel(title, th)), area);
 }
@@ -1109,6 +1165,13 @@ mod tests {
     fn text(lines: &[Line]) -> String {
         lines.iter().map(|l| l.spans.iter().map(|s| s.content.as_ref()).collect::<String>()).collect::<Vec<_>>().join("\n")
     }
+    /// The header and the Overview page as one text, with runs of spaces closed up: together they say what the
+    /// header alone once did.
+    fn whole(st: &State) -> String {
+        // at no width at all the sections stand one under the other, so each line is one figure's
+        let all = format!("{}\n{}", text(&header_lines(st, &theme(), 200)), text(&overview_lines(st, &theme(), 0)));
+        all.replace('│', " ").lines().map(|l| l.split_whitespace().collect::<Vec<_>>().join(" ")).collect::<Vec<_>>().join("\n")
+    }
     fn drawn(st: &State, p: Page) -> String {
         drawn_at(st, p, 150)
     }
@@ -1121,10 +1184,41 @@ mod tests {
     }
 
     #[test]
+    fn the_header_keeps_to_what_each_side_can_take_and_the_lights_and_the_rest_is_on_the_overview() {
+        let st = State::new(&BtcEthConfig::default(), true, false, false);
+
+        let (head, page) = (text(&header_lines(&st, &theme(), 200)), whole(&st));
+
+        assert_eq!(head.lines().count(), 2, "{head}");
+        assert!(head.contains("BTC→ETH  can take — sats") && head.contains("│  ETH→BTC  ") && head.contains("health") && head.contains("price"), "{head}");
+        assert!(!head.contains("promised") && !head.contains("under way") && !head.contains("claim "), "{head}");
+        // a section a direction, read from the top down, each figure on a line under its label, and no log
+        let at = |what: &str| page.find(what).unwrap_or_else(|| panic!("{what} is not drawn in\n{page}"));
+        assert!(at("BTC→ETH ·") < at("promised —") && at("promised —") < at("ETH→BTC ·") && at("ETH→BTC ·") < at("under way —"), "{page}");
+        assert!(at("under way —") < at("Provider") && at("Provider") < at("claim key"), "{page}");
+        assert!(!page.contains("Warnings") && !page.contains("SWAP "), "{page}");
+    }
+
+    #[test]
+    fn the_logs_filter_keeps_warnings_and_everything_louder_and_hides_only_the_routine() {
+        let mut st = State::new(&BtcEthConfig::default(), true, false, false);
+        for (level, msg) in [(Level::Info, "a routine line"), (Level::Warn, "a warning line"), (Level::Alert, "an alert line")] {
+            st.apply(Event::Log(LogEntry::plain(level, msg)));
+        }
+        let all = drawn(&st, Page::Activity);
+
+        st.only_warn = true;
+        let loud = drawn(&st, Page::Activity);
+
+        assert!(all.contains("a routine line") && all.contains("a warning line") && all.contains("an alert line"), "{all}");
+        assert!(!loud.contains("a routine line") && loud.contains("▲ a warning line") && loud.contains("✖ an alert line"), "{loud}");
+    }
+
+    #[test]
     fn a_header_with_nothing_read_shows_dashes_and_never_a_zero() {
         let st = State::new(&BtcEthConfig::default(), true, false, false);
 
-        let out = text(&header_lines(&st, &theme(), 200));
+        let out = whole(&st);
 
         assert!(out.contains("can take — sats") && out.contains("pool ETH free —") && out.contains("held —") && out.contains("under way —"), "{out}");
         assert!(out.contains("the provider does not answer /info") && out.contains("gas ETH ?"), "{out}");
@@ -1138,7 +1232,7 @@ mod tests {
 
         st.apply(Event::Info(Some(Box::new(Info { terms, books: None, refill: None }))));
 
-        let out = text(&header_lines(&st, &theme(), 200));
+        let out = whole(&st);
         assert!(out.contains("can take 20,000 sats (full: under its minimum)") && out.contains("no books yet"), "{out}");
         assert!(drawn(&st, Page::Books).contains("its upkeep has reported nothing yet"));
     }
@@ -1150,7 +1244,7 @@ mod tests {
 
         st.apply(Event::Info(Some(Box::new(Info { terms: Terms::default(), books: Some(books), refill: None }))));
 
-        let (head, page) = (text(&header_lines(&st, &theme(), 200)), drawn(&st, Page::Books));
+        let (head, page) = (whole(&st), drawn(&st, Page::Books));
         assert!(head.contains("LOST 0 sats · 0.03100 ETH") && head.contains("net −0.03000 ETH"), "{head}");
         assert!(page.contains("A SWAP ENDED WITH NOTHING RECEIVED"), "{page}");
     }
@@ -1163,7 +1257,7 @@ mod tests {
 
         st.apply(Event::Log(LogEntry { signal: Some(Signal::Counted { id: "aaaa1".into(), fee: Fee::Sats(1_300) }), ..LogEntry::plain(Level::Info, "x") }));
 
-        let out = drawn(&st, Page::Overview);
+        let out = drawn(&st, Page::Swaps);
         let row = |id: &str| out.lines().find(|l| l.contains(id)).unwrap_or_default().to_string();
         assert!(
             row("aaaa1").contains("100,000") && row("aaaa1").contains("0.03100") && row("aaaa1").contains("31.000") && row("aaaa1").contains("1,300 sats"),
@@ -1200,9 +1294,9 @@ mod tests {
 
         st.apply(Event::Info(Some(Box::new(Info { terms: Terms::default(), books: Some(books), refill: None }))));
 
-        let (head, page) = (text(&header_lines(&st, &theme(), 200)), drawn(&st, Page::Books));
+        let (head, page) = (whole(&st), drawn(&st, Page::Books));
         assert!(
-            head.contains("one swap can draw —  (it has not counted its notes)") && !head.contains("sats to sell") && !head.contains("can draw 0"),
+            head.contains("one swap can draw — (it has not counted its notes)") && !head.contains("sats to sell") && !head.contains("can draw 0"),
             "{head}"
         );
         assert!(page.contains("ETH→BTC is not on") && page.contains("its count says none while it holds 0.06974 ETH"), "{page}");
@@ -1233,7 +1327,7 @@ mod tests {
         // one sat per virtual byte against 2.4: slow, and past its grace
         st.tick(1_000 + 600);
 
-        let (head, page) = (text(&header_lines(&st, &theme(), 200)), drawn(&st, Page::Transactions));
+        let (head, page) = (whole(&st), drawn(&st, Page::Transactions));
         let row = |what: &str| page.lines().find(|l| l.contains(what)).unwrap_or_default().to_string();
         assert!(head.contains("1 of its transactions STUCK: see Tx"), "{head}");
         assert!(page.contains("2 · 1 unconfirmed · 1 STUCK") && page.contains("about 2.40 sat/vB"), "{page}");
@@ -1280,14 +1374,14 @@ mod tests {
         };
         st.tick(1_000);
         st.apply(Event::Swaps(Some(vec![swap])));
-        let unasked = text(&header_lines(&st, &theme(), 200));
+        let unasked = whole(&st);
 
         st.apply(Event::Quotes(Some(Quotes { count: 0, last: None })));
-        let never = text(&header_lines(&st, &theme(), 200));
+        let never = whole(&st);
         st.apply(Event::Quotes(Some(Quotes { count: 4, last: Some(700) })));
         st.apply(Event::Quotes(None));
 
-        let (head, page) = (text(&header_lines(&st, &theme(), 200)), drawn(&st, Page::Transactions));
+        let (head, page) = (whole(&st), drawn(&st, Page::Transactions));
         let row = |what: &str| page.lines().find(|l| l.contains(what)).unwrap_or_default().to_string();
         assert!(!unasked.contains("last quote") && never.contains("last quote kept none") && !never.contains("not read"), "{never}");
         // the count that failed keeps the last figure, and says it is the last known

@@ -8,7 +8,7 @@ version is in the [README](../README.md#btc-eth).
 |:---|:---|
 | [What it reads](#what-it-reads) | the provider's log, API and records, and what it assumes about them |
 | [Units](#units) | sats one way, pool ETH the other |
-| [Pages](#pages) | the seven pages and the header |
+| [Pages](#pages) | the eight pages and the header |
 | [Advisor](#advisor) | where the fee stands, and whether it covers what a swap costs |
 | [Maintenance](#maintenance) | what is short, and the commands that fix it |
 | [Settings](#settings) | the RPC, the pool contract and the explorer, each off until set |
@@ -55,23 +55,26 @@ Two, and every figure says which. **Sats** are whole. **ETH** is the pool's, cou
 to five, cut and never rounded up. BTC→ETH terms are in sats (what a user locks); ETH→BTC terms are in ETH.
 A price is ETH per BTC.
 
-tacmon reads no price of its own. The one in the header is the provider's: what its upkeep last valued its sats
+tacmon reads no price of its own. The one on the Overview page is the provider's: what its upkeep last valued its sats
 at, or failing that the price it started with, each with its age.
 
 ## Pages
 
-The header has a line for each direction, one for swaps and money, the status lights and where the provider is.
+The header is on every page and stays short: what each direction can take now, then the lights. The Overview
+page has everything below in one pane that scrolls with `↑` and `↓`, in four sections, a figure a line:
+BTC→ETH, ETH→BTC, Swaps and books, and Provider. On a terminal wide enough for both, the two directions stand
+side by side. Warnings are on the Log page, where `w` shows only them.
 
 - **BTC→ETH**: what it can take now in sats (`/info`), then its pool ETH as the log's last `capacity` line put
-  it, with that line's age. Under its own minimum it is listed as full by the app, and the header says so.
+  it, with that line's age. Under its own minimum it is listed as full by the app, and the header and the page say so.
   `one swap can draw` is the most ETH a single lock can be given: a lock takes sixteen notes at most, so this
   can be under the total until the provider merges its notes. A provider whose count says it has no notes while
   it holds ETH has not counted them: that is a dash, not a provider that can fund nothing.
 - **ETH→BTC**: on or off, what it can take in ETH, how many swaps are open of how many it allows, and the sats
   it sells from as its upkeep last counted them. While the side is off nothing counts them, and none are shown.
-- **swaps**: the sats and ETH of every swap under way, then the provider's own books: fees earned, and the net
+- **Swaps and books**: the sats and ETH of every swap under way, then the provider's own books: fees earned, and the net
   after costs and losses. A loss is written in red, in capitals.
-- **fee**: where its BTC→ETH fee stands among the board's providers that would take a swap now, at the least
+- **fee**, under BTC→ETH: where its BTC→ETH fee stands among the board's providers that would take a swap now, at the least
   and the most it takes itself: `cheapest of 2 at 25,000`. The app takes the quote that pays the most, so this
   is whether it is picked.
 - **last quote kept**: when the newest file in the provider's quote directories was written. It is not the last
@@ -84,15 +87,16 @@ The header has a line for each direction, one for swaps and money, the status li
 
 | KEY | PAGE | SHOWS |
 |:---|:---|:---|
-| `1` | Overview | open and finished swaps of both directions: phase, sats, ETH, the rate the swap trades at, the fee the provider's books counted for it, age and deadline; then the latest warnings |
-| `2` | Log | the provider's log as a feed; `w` for warnings only |
-| `3` | Books | the provider's own accounting: swaps counted, fees, costs, losses and net, its inventory and notes, the target, the lean and buybacks |
-| `4` | Market | every provider of the pair on the board, cheapest first; `d` switches direction |
-| `5` | Advisor | where its fee stands among the others at the smallest and the largest swap it takes, what a swap costs it, and from what size its fee covers that |
-| `6` | Maint | both directions' state, what is short, and the commands that fix it; `c` copies the picked one |
-| `7` | Tx | the Bitcoin transactions its swaps name and, with an explorer set, the ones at its addresses: what each is to its swap, sats, confirmations, fee rate, age; `enter` copies the picked one's link |
+| `1` | Overview | a section for each direction, one for the swaps under way and the books, then the provider's addresses in full |
+| `2` | Log | the provider's log as a feed; `w` keeps warnings and anything louder (errors, alerts, a line of an unknown level, a crash's trace) |
+| `3` | Swaps | open and finished swaps of both directions: phase, sats, ETH, the rate the swap trades at, the fee the provider's books counted for it, age and deadline |
+| `4` | Books | the provider's own accounting: swaps counted, fees, costs, losses and net, its inventory and notes, the target, the lean and buybacks |
+| `5` | Market | every provider of the pair on the board, cheapest first; `d` switches direction |
+| `6` | Advisor | where its fee stands among the others at the smallest and the largest swap it takes, what a swap costs it, and from what size its fee covers that |
+| `7` | Maint | both directions' state, what is short, and the commands that fix it; `c` copies the picked one |
+| `8` | Tx | the Bitcoin transactions its swaps name and, with an explorer set, the ones at its addresses: what each is to its swap, sats, confirmations, fee rate, age; `enter` copies the picked one's link |
 
-Market, Advisor, Maint and Tx are on the same keys as in the fast bridge monitor.
+Swaps, Market, Advisor, Maint and Tx are on the same keys as in the fast bridge monitor.
 
 A swap's **fee earned** is what the provider's upkeep logged when it counted the swap (`stats: a swap is
 counted`): sats for BTC→ETH, ETH for ETH→BTC. It is a dash until the swap has ended and been counted, and for a

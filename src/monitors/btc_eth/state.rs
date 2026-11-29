@@ -23,6 +23,7 @@ pub const REF_ETH: u128 = 5_000_000;
 pub enum Page {
     Overview,
     Activity,
+    Swaps,
     Books,
     Market,
     Advisor,
@@ -31,9 +32,9 @@ pub enum Page {
 }
 
 impl Page {
-    // Market, Advisor, Maint and Tx sit where the fast bridge monitor has them: a key means the same page in both
-    pub const ALL: [Page; 7] = [Page::Overview, Page::Activity, Page::Books, Page::Market, Page::Advisor, Page::Maintenance, Page::Transactions];
-    pub const TITLES: [&'static str; 7] = ["Overview", "Log", "Books", "Market", "Advisor", "Maint", "Tx"];
+    // Swaps, Market, Advisor, Maint and Tx sit where the fast bridge monitor has them: a key means the same page in both
+    pub const ALL: [Page; 8] = [Page::Overview, Page::Activity, Page::Swaps, Page::Books, Page::Market, Page::Advisor, Page::Maintenance, Page::Transactions];
+    pub const TITLES: [&'static str; 8] = ["Overview", "Log", "Swaps", "Books", "Market", "Advisor", "Maint", "Tx"];
 }
 
 /// An ad's name as the pages show it. One that gives none gets the provider's own default: "Provider" and the first

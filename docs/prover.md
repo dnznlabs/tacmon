@@ -26,7 +26,7 @@ machine unless `pool_api` is set.
 | `timing.json` | how long each stage of the last finished proof took | "a proof took" on the Overview page |
 | `ceremony/log` | the last line the ceremony's tool wrote | "its tool said" on the Idle page |
 | `unit_cmd` (`systemctl show`) | the unit's state, the memory it holds and has held at most, its processor time, how often it was started again | "the unit" on the Overview page |
-| `/proc/meminfo` | the machine's memory: all of it, and what is still free to give | "the machine" on the Overview page |
+| `/proc/meminfo` | the machine's memory: all of it, and what is still free to give | "memory" on the Overview page |
 | `GET <pool_api>/prover/pool`, only where `pool_api` is set | how many proofs wait in the pool and how many are being made, and how many were proved today by how many provers | "the pool has" on the Mining page |
 
 Three of those paths (`/mine`, `/helpdesk`, `/ceremony`) also take a `POST` that switches a job on or off, and
@@ -99,7 +99,7 @@ and that directory.
 
 | KEY | PAGE | SHOWS |
 |:---|:---|:---|
-| `1` | Overview | whether it answers, what it is at now, how long a proof takes here, the memory it holds and the machine has left, the latest warnings |
+| `1` | Overview | whether it answers, what it is at now, how long a proof takes here, the memory it holds and the machine has left |
 | `2` | Log | the prover's log as a feed; `w` for warnings only |
 | `3` | Proofs | every proof the log reaches, newest first |
 | `4` | Mining | the proof pool (on or off, the address, the job under way, what the pool last said) and the salt grinding (rate, threads, what counts as a share, what the pool counted), then the pool's proofs that ended |
@@ -107,7 +107,7 @@ and that directory.
 
 The overview and the log are on `1` and `2`, as in the provider monitors. `--snapshot` still takes the first
 page's old name, `status`. The rest are its own: those keep
-Market, Advisor, Maint and Tx on keys 4 to 7, and a prover has none of them.
+Swaps on 3 and Market, Advisor, Maint and Tx on keys 5 to 8, and a prover has none of them.
 
 ### The header
 
@@ -133,16 +133,21 @@ stays, marked `as last read`.
 
 ### Overview
 
-The same in full, then **a proof took**: the last finished proof's four stages and their sum, from the prover's
-own record. That is this machine's speed, and what the "left" of a proof under way is worked out from.
+One pane that scrolls with `↑` and `↓`, in three sections. On a terminal wide enough for both, the first two
+stand side by side.
 
-**The unit** is the service manager's word: its state, the memory it holds now and the most it has held, the
-processor time it has used, and how often it was started again. **The machine** is the memory still free of all
-there is, in yellow under a tenth, and says so when the whole is under what the ceremony asks for. Neither is kept
+**Prover** is the header's first row in full, then **a proof took**: the last finished proof's four stages and
+their sum, from the prover's own record. That is this machine's speed, and what the "left" of a proof under way
+is worked out from. **Jobs** is mining, the salts, the help desk and the ceremony, each in a few words.
+
+**Machine** has two lines. **the unit** is the service manager's word: its state, the memory it holds now and
+the most it has held, the processor time it has used, and how often it was started again. **memory** is what is
+still free of all the machine has, in yellow under a tenth, and says so when the whole is under what the ceremony
+asks for. Neither is kept
 past a failed read: what a process held a while ago says nothing of now. On a machine without `/proc/meminfo` the
 second is a dash.
 
-The latest warnings fill the rest of the page.
+Warnings are on the Log page, where `w` shows only them.
 
 ### Proofs
 

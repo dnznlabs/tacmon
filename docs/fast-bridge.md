@@ -7,7 +7,7 @@ is in the [README](../README.md#fast-bridge).
 | | |
 |:---|:---|
 | [What it reads](#what-it-reads) | the provider's log, API and records, and what it assumes about them |
-| [Pages](#pages) | the seven pages and the header |
+| [Pages](#pages) | the eight pages and the header |
 | [Settings](#settings) | the RPC, the explorer and the pool contract, each off until set |
 | [Transactions](#transactions) | the Tx page: Bitcoin rows, stuck ones, pool locks |
 | [Silent sends to the reverse side](#silent-sends-to-the-reverse-side) | TAC waiting for `normalize` |
@@ -44,15 +44,24 @@ What a missing piece looks like: a red cross beside `health` (the API does not a
 
 | KEY | PAGE | SHOWS |
 |:---|:---|:---|
-| `1` | Overview | open and finished swaps of both directions (way, phase, amounts, fee, deadline), latest warnings |
-| `2` | Log | the provider's log as a feed; `w` for warnings only |
-| `3` | Demand | bridgers waiting on the board, and why you are or are not taking each |
-| `4` | Market | every provider on the board, cheapest first; `d` switches between the forward terms and the reverse ones |
-| `5` | Advisor | the forward fee and size against what is waiting now, and the reverse fee against other providers' |
-| `6` | Maint | each direction's state, terms and what is at its address, the TAC forward swaps left at the main address, and what to do next, as commands |
-| `7` | Tx | the Bitcoin transactions of your recent swaps and at your two addresses: what each is, its amount, whether it has confirmed, and its fee rate against the going one; with a pool contract set, the lock each forward swap put into the pool on Ethereum; `↑↓` picks one and `enter` copies its link on your explorer (its bare id with no explorer set) |
+| `1` | Overview | a section for each direction, then the provider's addresses in full |
+| `2` | Log | the provider's log as a feed; `w` keeps warnings and anything louder (errors, alerts, a line of an unknown level, a crash's trace) |
+| `3` | Swaps | open and finished swaps of both directions (way, phase, amounts, fee, deadline) |
+| `4` | Demand | bridgers waiting on the board, and why you are or are not taking each |
+| `5` | Market | every provider on the board, cheapest first; `d` switches between the forward terms and the reverse ones |
+| `6` | Advisor | the forward fee and size against what is waiting now, and the reverse fee against other providers' |
+| `7` | Maint | each direction's state, terms and what is at its address, the TAC forward swaps left at the main address, and what to do next, as commands |
+| `8` | Tx | the Bitcoin transactions of your recent swaps and at your two addresses: what each is, its amount, whether it has confirmed, and its fee rate against the going one; with a pool contract set, the lock each forward swap put into the pool on Ethereum; `↑↓` picks one and `enter` copies its link on your explorer (its bare id with no explorer set) |
 
-The header is on every page, one line per direction. Forward: TAC free / promised / held, TAC on Bitcoin received and incoming, fees earned. Reverse: on, off or not answering, the pool TAC it can take now, open sends, pool TAC received and incoming, fees earned. Then health, whether your ad is on the board, and whether the swap records can be read. The terms of each direction are on the Advisor and Maintenance pages.
+The header is on every page and stays short: the TAC free for forward swaps, whether the reverse side is on and the pool TAC it can take now, then health, whether your ad is on the board, whether the swap records can be read, and anything wrong, in red.
+
+The Overview page has the rest in one pane that scrolls with `↑` and `↓`, a figure a line. On a terminal wide enough for both, Forward and Reverse stand side by side; on a narrower one they follow each other:
+
+- **Forward**: TAC free, promised and held, TAC received on Bitcoin and incoming, fees earned, and how many swaps are open and done.
+- **Reverse**: on, off or not answering, the pool TAC it can take now, open sends, pool TAC received and incoming, fees earned, and how many swaps are open and paid.
+- **Provider**: the pool account, the Bitcoin address and the claim key, each whole, and where it is read the ETH that pays gas.
+
+Warnings are on the Log page, where `w` shows only them. The terms of each direction are on the Advisor and Maintenance pages.
 
 ## Settings
 
