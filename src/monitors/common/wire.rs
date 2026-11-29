@@ -107,14 +107,28 @@ pub fn kept(mut s: String) -> String {
     s
 }
 
+/// How loud a line is, by the level it names. A level this does not know is a warning: the log page's filter hides
+/// what is quiet, and a line must not be hidden for being of a kind nobody listed.
+pub fn level(word: &str) -> Level {
+    match word.to_ascii_lowercase().as_str() {
+        "" | "info" | "debug" | "trace" | "verbose" | "notice" | "log" => Level::Info,
+        "error" | "err" | "alert" | "fatal" | "critical" | "crit" | "panic" | "emerg" => Level::Alert,
+        _ => Level::Warn,
+    }
+}
+
+/// How loud a line that is not the provider's JSON is: a stack trace or a service manager's word. Loud when it
+/// speaks of something going wrong, so a crash is not filtered out with the routine.
+pub fn plain_level(line: &str) -> Level {
+    let line = line.to_ascii_lowercase();
+    let wrong = ["error", "fail", "fatal", "panic", "exception", "unhandled", "killed", "segfault", "out of memory", "cannot", "refused"];
+    if wrong.iter().any(|w| line.contains(w)) { Level::Warn } else { Level::Info }
+}
+
 /// What every line of the provider's JSON log starts with: when it was written ("HH:MM:SS" and seconds since 1970,
 /// where the line says) and how loud it is.
 pub fn log_head(v: &Value) -> (String, Option<u64>, Level) {
-    let level = match text(v, "level").as_str() {
-        "warn" => Level::Warn,
-        "alert" | "error" => Level::Alert,
-        _ => Level::Info,
-    };
+    let level = level(&text(v, "level"));
     let ts = v.get("ts").and_then(Value::as_str);
     // "2026-11-24T05:51:50.890Z" -> "05:51:50"
     (ts.and_then(|t| t.get(11..19)).unwrap_or("--:--:--").to_string(), ts.and_then(epoch), level)
@@ -247,6 +261,19 @@ mod tests {
         let read = (txid_text(&id), btc_address(address), eth_address(&account), txid_text("$(reboot)"), btc_address("bc1q; rm -rf ~"), eth_address("0x12"));
 
         assert_eq!(read, (Some("ab".repeat(32)), Some(address.to_string()), Some(format!("0x{}", "ab".repeat(20))), None, None, None));
+    }
+
+    #[test]
+    fn a_level_nobody_listed_is_a_warning_and_a_plain_line_about_a_failure_is_one_too() {
+        let named = ["info", "", "DEBUG", "warn", "Warning", "error", "FATAL", "alert", "severe"];
+        let plain =
+            ["Started tacit-fastbridge-lp.service.", "TypeError: Cannot read properties of undefined", "tacit.service: Failed with result 'exit-code'."];
+
+        let (levels, plains) = (named.map(level), plain.map(plain_level));
+
+        use Level::{Alert, Info, Warn};
+        assert_eq!(levels, [Info, Info, Info, Warn, Warn, Alert, Alert, Alert, Warn]);
+        assert_eq!(plains, [Info, Warn, Warn]);
     }
 
     #[test]

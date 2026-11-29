@@ -4,10 +4,10 @@
 pub use crate::monitors::common::wire::{eth_address, health};
 use crate::monitors::{
     btc_eth::model::{
-        Ad, Books, Buyback, Capacity, Direction, Fee, Identity, Info, Level, LogEntry, Notes, Refill, ReverseSide, Role, Said, Signal, Stock, Swap, Target,
-        Terms, eth, sats,
+        Ad, Books, Buyback, Capacity, Direction, Fee, Identity, Info, LogEntry, Notes, Refill, ReverseSide, Role, Said, Signal, Stock, Swap, Target, Terms,
+        eth, sats,
     },
-    common::wire::{asset, btc_address, field, kept, log_detail, log_head, small, text, txid, units, word32},
+    common::wire::{asset, btc_address, field, kept, log_detail, log_head, plain_level, small, text, txid, units, word32},
 };
 use serde_json::Value;
 
@@ -198,7 +198,7 @@ fn amount(key: &str, units: u128) -> Option<String> {
 /// One line of the provider's log. `None` only for a blank line: anything that is not its JSON is shown as it is.
 pub fn log_line(raw: &str) -> Option<LogEntry> {
     let Ok(v) = serde_json::from_str::<Value>(raw) else {
-        return (!raw.trim().is_empty()).then(|| LogEntry::plain(Level::Info, kept(raw.trim().to_string())));
+        return (!raw.trim().is_empty()).then(|| LogEntry::plain(plain_level(raw), kept(raw.trim().to_string())));
     };
     let msg = text(&v, "msg");
     let signal = match msg.as_str() {
@@ -237,6 +237,7 @@ pub fn log_line(raw: &str) -> Option<LogEntry> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::monitors::btc_eth::model::Level;
     use serde_json::json;
 
     #[test]
@@ -398,7 +399,7 @@ mod tests {
     fn a_line_that_is_not_json_is_shown_as_it_is_and_a_blank_one_is_not_a_line() {
         let (text, blank) = (log_line("Error: something broke"), log_line("   "));
 
-        assert_eq!(text.map(|e| (e.msg, e.level)), Some(("Error: something broke".to_string(), Level::Info)));
+        assert_eq!(text.map(|e| (e.msg, e.level)), Some(("Error: something broke".to_string(), Level::Warn)));
         assert!(blank.is_none());
     }
 
