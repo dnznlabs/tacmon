@@ -81,7 +81,8 @@ impl Monitor for Prover {
     fn hints(&self, page: usize) -> &'static str {
         match Page::ALL[page] {
             Page::Proofs | Page::Mining => "↑↓ scroll the proofs",
-            Page::Overview | Page::Idle => "read only: the prover's own page switches its jobs",
+            Page::Overview => "↑↓ scroll",
+            Page::Idle => "read only: the prover's own page switches its jobs",
             Page::Log => "↑↓ scroll · g newest · w warnings only",
         }
     }

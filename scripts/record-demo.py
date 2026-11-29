@@ -5,7 +5,7 @@ import fcntl, json, os, pty, select, struct, sys, termios, time
 
 COLS, ROWS = 150, 38
 # (seconds to wait, keys to press): the start screen plays for about 3.4 s before the first page
-SCRIPT = [(7.5, "2"), (3.0, "w"), (2.0, "w"), (1.2, "3"), (3.5, "4"), (3.5, "5"), (5.0, "6"), (4.5, "7"), (4.5, "1"),
+SCRIPT = [(7.5, "2"), (3.0, "w"), (2.0, "w"), (1.2, "3"), (3.5, "4"), (3.5, "5"), (5.0, "6"), (4.5, "7"), (4.5, "8"), (4.5, "1"),
           # then `m` to each other monitor: a look at the BTC-ETH overview, and the prover's Overview, Proofs, Mining and Idle
           (2.5, "m"), (3.5, "m"), (4.5, "3"), (3.5, "4"), (4.0, "5"), (3.5, "q")]
 

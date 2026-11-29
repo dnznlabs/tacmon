@@ -45,17 +45,25 @@ Alpha software. No warranty. What `tacmon` shows is read from a provider's log, 
 
 For one fast bridge liquidity provider, in both directions: a bridger's TAC on Bitcoin for pool TAC (forward), and pool TAC for a TAC note on Bitcoin (reverse). It reads the provider's log, its local API, its swap records and the public board.
 
-Turn it on with `enabled = true` under `[fast_bridge]`. It expects a provider set up as Tacit's instructions describe and kept running as a systemd unit named `tacit-fastbridge-lp`, with its API on `127.0.0.1:8787` and its data in `/var/lib/tacit-fastbridge-lp`. Set up that way, that one line is the whole configuration; anything else is a setting.
+Turn it on in `~/.config/tacmon/config.toml`:
+
+```toml
+[fast_bridge]
+enabled = true
+```
+
+It expects a provider set up as Tacit's instructions describe and kept running as a systemd unit named `tacit-fastbridge-lp`, with its API on `127.0.0.1:8787` and its data in `/var/lib/tacit-fastbridge-lp`. Set up that way, those two lines are the whole configuration; anything else is a setting.
 
 | KEY | PAGE | SHOWS |
 |:---|:---|:---|
-| `1` | Overview | open and finished swaps of both directions (way, phase, amounts, fee, deadline), latest warnings |
+| `1` | Overview | a section for each direction (free, promised, held, received, incoming, fees earned, swaps open and done), then the provider's addresses in full |
 | `2` | Log | the provider's log as a feed; `w` for warnings only |
-| `3` | Demand | bridgers waiting on the board, and why you are or are not taking each |
-| `4` | Market | every provider on the board, cheapest first; `d` switches between the forward terms and the reverse ones |
-| `5` | Advisor | the forward fee and size against what is waiting now, and the reverse fee against other providers' |
-| `6` | Maint | each direction's state, terms and what is at its address, the TAC forward swaps left at the main address, and what to do next, as commands |
-| `7` | Tx | the Bitcoin transactions of your recent swaps and at your two addresses, with their status and fee rate, and each forward swap's pool lock on Ethereum; `enter` copies a link to the picked one |
+| `3` | Swaps | open and finished swaps of both directions (way, phase, amounts, fee, deadline) |
+| `4` | Demand | bridgers waiting on the board, and why you are or are not taking each |
+| `5` | Market | every provider on the board, cheapest first; `d` switches between the forward terms and the reverse ones |
+| `6` | Advisor | the forward fee and size against what is waiting now, and the reverse fee against other providers' |
+| `7` | Maint | each direction's state, terms and what is at its address, the TAC forward swaps left at the main address, and what to do next, as commands |
+| `8` | Tx | the Bitcoin transactions of your recent swaps and at your two addresses, with their status and fee rate, and each forward swap's pool lock on Ethereum; `enter` copies a link to the picked one |
 
 The Maintenance page prints the commands that keep the two directions stocked; `scripts/helpers/fast-bridge`, which holds the key, runs them, never tacmon.
 
@@ -65,17 +73,25 @@ The Maintenance page prints the commands that keep the two directions stocked; `
 
 For one provider of Bitcoin for ETH (a fast bridge provider in pair mode), in both directions: a user's sats for pool ETH, and pool ETH for sats. It reads the provider's log, its local API, its swap records and the public board.
 
-Turn it on with `enabled = true` under `[btc_eth]`. It expects a provider made with Tacit's `setup.mjs` and kept running as a systemd unit named `tacit-fastbridge-lp-btc`, with its API on `127.0.0.1:8788` and its data in `/var/lib/tacit-fastbridge-lp-btc`.
+Turn it on in `~/.config/tacmon/config.toml`:
+
+```toml
+[btc_eth]
+enabled = true
+```
+
+It expects a provider made with Tacit's `setup.mjs` and kept running as a systemd unit named `tacit-fastbridge-lp-btc`, with its API on `127.0.0.1:8788` and its data in `/var/lib/tacit-fastbridge-lp-btc`.
 
 | KEY | PAGE | SHOWS |
 |:---|:---|:---|
-| `1` | Overview | open and finished swaps of both directions (way, phase, sats, ETH, the rate each trades at, the fee counted for it, deadline), latest warnings |
+| `1` | Overview | a section for each direction, one for the swaps under way and the books (fees, net, price, lean), then the provider's addresses in full |
 | `2` | Log | the provider's log as a feed; `w` for warnings only |
-| `3` | Books | the provider's own accounting: fees, costs, losses and net, its ETH notes and sats, the target, the lean and buybacks |
-| `4` | Market | every provider of the pair on the board, cheapest first; `d` switches direction |
-| `5` | Advisor | where its fee stands at the smallest and the largest swap it takes, what a swap costs it by its books, and from what size its fee covers that |
-| `6` | Maint | both directions' state, what is short, and the commands that fix it; `c` copies the picked one |
-| `7` | Tx | the Bitcoin transactions of its swaps and, with an explorer set, of its addresses: status, fee rate, and which are stuck; its pool locks on Ethereum where an RPC and the pool contract are set |
+| `3` | Swaps | open and finished swaps of both directions (way, phase, sats, ETH, the rate each trades at, the fee counted for it, deadline) |
+| `4` | Books | the provider's own accounting: fees, costs, losses and net, its ETH notes and sats, the target, the lean and buybacks |
+| `5` | Market | every provider of the pair on the board, cheapest first; `d` switches direction |
+| `6` | Advisor | where its fee stands at the smallest and the largest swap it takes, what a swap costs it by its books, and from what size its fee covers that |
+| `7` | Maint | both directions' state, what is short, and the commands that fix it; `c` copies the picked one |
+| `8` | Tx | the Bitcoin transactions of its swaps and, with an explorer set, of its addresses: status, fee rate, and which are stuck; its pool locks on Ethereum where an RPC and the pool contract are set |
 
 **[The BTC-ETH monitor](docs/btc-eth.md)** has the rest: what it assumes, the two units, the header, every page, the Maintenance commands, the settings, and what it does not show yet.
 
@@ -83,11 +99,18 @@ Turn it on with `enabled = true` under `[btc_eth]`. It expects a provider made w
 
 For the Tacit prover (`tacit-prover`) on this machine: the proofs it makes, its mining of the proof pool, its salt grinding, and the help desk and ceremony it serves when idle. It reads the prover's local API, its log, two files in its directory and what the machine gives it, and nothing outside the machine unless you set `pool_api`.
 
-Turn it on with `enabled = true` under `[prover]`. It expects a prover installed with `tacit-prover install` and running as your systemd user unit `tacit-prover`, with its API on `127.0.0.1:47815` and its directory at `~/.tacit-prover`.
+Turn it on in `~/.config/tacmon/config.toml`:
+
+```toml
+[prover]
+enabled = true
+```
+
+It expects a prover installed with `tacit-prover install` and running as your systemd user unit `tacit-prover`, with its API on `127.0.0.1:47815` and its directory at `~/.tacit-prover`.
 
 | KEY | PAGE | SHOWS |
 |:---|:---|:---|
-| `1` | Overview | whether it answers, what it is at now and how far along, how long a proof takes here, the memory it holds and the machine has left, latest warnings |
+| `1` | Overview | whether it answers, what it is at now and how far along, how long a proof takes here, the memory it holds and the machine has left |
 | `2` | Log | the prover's log as a feed; `w` for warnings only |
 | `3` | Proofs | every proof the log reaches: whose, whether it was proved, how long it took, what came of it |
 | `4` | Mining | the proof pool and the salt grinding: on or off, the job under way, what the pool last said and, where asked, how much work it has, rate and shares, then the pool's proofs that ended |
@@ -96,6 +119,29 @@ Turn it on with `enabled = true` under `[prover]`. It expects a prover installed
 It only ever sends the prover `GET`s, so it cannot start a proof or switch a job on or off.
 
 **[The prover monitor](docs/prover.md)** has the rest: what it reads and assumes, the header, every page, the settings, and what it does not show yet.
+
+## Requirements
+
+| | |
+|:---|:---|
+| **System** | Linux with systemd, on the machine the services run on. The defaults read each service's journal with `journalctl`; a service run another way works once its monitor's `log_cmd` points at its log |
+| **Access** | No root. The user running `tacmon` must be able to read each service's journal (the service's own user, or a member of `systemd-journal`) and its data directory. Running it as the user the services run as covers both |
+| **Network** | None for the services on this machine. HTTPS to the public board for the two provider monitors, and to whatever outside service you configure |
+| **To build** | A stable Rust toolchain (edition 2024, so 1.85 or newer) and a C compiler, which the TLS library needs. There are no packaged releases yet |
+| **Checked on** | Linux on x86-64 (CI) and on arm64. macOS and Windows are untried |
+
+### Terminal
+
+| | |
+|:---|:---|
+| **Needs** | UTF-8 and 256 colours. Nearly every current terminal has both |
+| **For the start screen** | A font with braille glyphs. Without one it draws blank: `--no-splash`, or `splash = false`, skips it |
+| **For `c` and `enter` to copy** | A terminal that takes OSC 52, the escape that sets the clipboard. kitty, WezTerm, iTerm2, Alacritty, foot and Windows Terminal do; inside tmux it needs `set -g set-clipboard on`. Where it is not taken, nothing is copied and nothing else breaks |
+| **Smallest that works** | 80 × 24. Every page draws, headers wrap, Overview scrolls, and tables drop their rightmost columns |
+| **Comfortable** | 140 × 30: every table shows whole, and the Overview page puts the two directions side by side |
+| **Ideal** | 150 × 40: all of the Overview page shows at once, with no scrolling. The recording above is 150 × 38 |
+
+The list of terminals for copying is from what each documents, not from a test of each here.
 
 ## Usage
 

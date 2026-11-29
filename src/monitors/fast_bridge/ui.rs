@@ -11,7 +11,7 @@ use crate::{
     fmt::{dur, pct, short},
     shell::{
         theme::Theme,
-        widgets::{flow, light, panel, table, window},
+        widgets::{fact, flow, light, panel, scrolling, sections, table, window},
     },
 };
 use ratatui::{
@@ -39,16 +39,71 @@ fn right(s: String) -> Cell<'static> {
     Cell::from(Line::from(s).right_aligned())
 }
 
-/// The header at this width: money, then status, then where the provider is. Each of the three starts its own line
-/// and takes more lines on a narrow terminal.
+type Group = Vec<Span<'static>>;
+
+/// What is known of the provider, in groups that are never split across lines. A group that opens with a dimmed
+/// label is that label's figure: the Overview page draws each as a row under its label.
+struct Summary {
+    forward: Vec<Group>,
+    reverse: Vec<Group>,
+    status: Vec<Group>,
+    places: Vec<Group>,
+    /// How many of `reverse`'s first groups say whether that side is on and what it can take.
+    reverse_lead: usize,
+}
+
+/// The header at this width: what each direction can take now, then status. The rest is on the Overview page, so
+/// the header stays a few lines on any terminal.
 pub fn header_lines(st: &State, th: &Theme, width: u16) -> Vec<Line<'static>> {
+    let bold = Style::new().add_modifier(Modifier::BOLD);
+    let s = summary(st, th);
+    let mut now: Vec<Group> = Vec::new();
+    if let Some(free) = s.forward.into_iter().next() {
+        now.push([vec![Span::styled("forward  ", bold)], free].concat());
+    }
+    for (i, mut group) in s.reverse.into_iter().take(s.reverse_lead).enumerate() {
+        // the side's name stands where the Overview page has the label "state"
+        if i == 0 {
+            group[0] = Span::styled("reverse  ", bold);
+            group.insert(0, Span::styled("│  ", th.dim()));
+        }
+        now.push(group);
+    }
+    [now, s.status].into_iter().flat_map(|row| flow(row, width)).collect()
+}
+
+/// The Overview page: each direction, then where the provider is, read from the top down.
+/// As one text, so the page scrolls as a whole. `width` decides whether the two directions stand side by side.
+fn overview_lines(st: &State, th: &Theme, width: u16) -> Vec<Line<'static>> {
+    const LABEL: usize = 21;
+    let s = summary(st, th);
+    let pane = |groups: Vec<Group>| groups.into_iter().filter(|g| !g.is_empty()).map(|g| fact(g, LABEL, th)).collect::<Vec<_>>();
+    sections(
+        vec![
+            ("Forward · a bridger's TAC on Bitcoin for pool TAC".to_string(), pane(s.forward)),
+            ("Reverse · pool TAC for a TAC note on Bitcoin".to_string(), pane(s.reverse)),
+            ("Provider".to_string(), pane(s.places)),
+        ],
+        width,
+        th,
+    )
+}
+
+fn overview(f: &mut Frame, area: Rect, st: &State, th: &Theme) {
+    let lines = overview_lines(st, th, area.width.saturating_sub(2));
+    scrolling(f, area, "Overview", lines, st.scroll[Page::Overview as usize], th);
+}
+
+fn summary(st: &State, th: &Theme) -> Summary {
     let bold = Style::new().add_modifier(Modifier::BOLD);
     let label = |s: &'static str| Span::styled(s, th.dim());
     let dash = || Span::styled("—", th.dim());
+    // whole, since the page has the room: an address is for copying, and for telling two apart
+    let named = |text: &str| if text.is_empty() { dash() } else { Span::raw(text.to_string()) };
     let free = st.free();
+    let done = |d| st.swaps.iter().filter(|s| s.direction == d && s.paid()).count();
     let money = vec![
         vec![
-            Span::styled("forward  ", bold),
             label("free "),
             // a figure nothing has given yet is a dash, never a zero
             match free {
@@ -73,15 +128,19 @@ pub fn header_lines(st: &State, th: &Theme, width: u16) -> Vec<Line<'static>> {
             ),
         ],
         // the same rule for what comes from the swap records
-        vec![label("│  on Bitcoin: received "), if st.swaps_known() { Span::styled(tac(st.received(Direction::Forward)), bold) } else { dash() }],
+        vec![label("received on Bitcoin "), if st.swaps_known() { Span::styled(tac(st.received(Direction::Forward)), bold) } else { dash() }],
         vec![label("incoming "), if st.swaps_known() { Span::styled(tac(st.incoming(Direction::Forward)), bold) } else { dash() }],
         vec![label("│  fees earned "), if st.swaps_known() { Span::styled(tac(st.earned(Direction::Forward)), bold.fg(th.accent)) } else { dash() }],
         // the records could be read once and cannot be now: the three figures before this are the last read
         if st.swaps_known() && !st.swaps_ok { vec![Span::styled("(records not read: last known)", Style::new().fg(th.bad))] } else { vec![] },
+        vec![
+            label("swaps "),
+            if st.swaps_known() { Span::raw(format!("{} open · {} done", st.open(Direction::Forward), done(Direction::Forward))) } else { dash() },
+        ],
     ];
     let on = st.reverse_terms();
     let mut reverse = vec![vec![
-        Span::styled("reverse  ", bold),
+        label("state "),
         // off and not answering are each said as such: neither is a side with nothing to sell
         match &st.reverse {
             Some(ReverseSide::On { .. }) => Span::styled("on", Style::new().fg(th.good)),
@@ -110,12 +169,17 @@ pub fn header_lines(st: &State, th: &Theme, width: u16) -> Vec<Line<'static>> {
         ]);
         reverse.push(vec![label("open "), Span::raw(format!("{}/{max_open}", open.map_or_else(|| "?".into(), |o| o.to_string())))]);
     }
+    // the state alone, or with what the side can take where it is on
+    let reverse_lead = reverse.len().min(2);
     if on.is_some() || st.has_reverse_swaps() {
-        reverse
-            .push(vec![label("│  in the pool: received "), if st.swaps_known() { Span::styled(tac(st.received(Direction::Reverse)), bold) } else { dash() }]);
+        reverse.push(vec![label("received in the pool "), if st.swaps_known() { Span::styled(tac(st.received(Direction::Reverse)), bold) } else { dash() }]);
         reverse.push(vec![label("incoming "), if st.swaps_known() { Span::styled(tac(st.incoming(Direction::Reverse)), bold) } else { dash() }]);
         reverse
             .push(vec![label("│  fees earned "), if st.swaps_known() { Span::styled(tac(st.earned(Direction::Reverse)), bold.fg(th.accent)) } else { dash() }]);
+        reverse.push(vec![
+            label("swaps "),
+            if st.swaps_known() { Span::raw(format!("{} open · {} paid", st.open(Direction::Reverse), done(Direction::Reverse))) } else { dash() },
+        ]);
     }
     let status = vec![
         vec![light(st.healthy, th), label(" health")],
@@ -126,14 +190,15 @@ pub fn header_lines(st: &State, th: &Theme, width: u16) -> Vec<Line<'static>> {
         // the terms are on the Advisor and Maintenance pages; here only whether they can be read
         if st.terms.is_none() { vec![Span::styled("the provider does not answer /info", Style::new().fg(th.bad))] } else { vec![] },
         if st.id.dry_run { vec![Span::styled("DRY RUN", Style::new().fg(th.warn))] } else { vec![] },
+        if st.healthy == Some(false) && !st.health_error.is_empty() { vec![Span::styled(st.health_error.clone(), Style::new().fg(th.bad))] } else { vec![] },
     ];
     let places = vec![
-        vec![label("pool "), Span::raw(short(&st.id.pool_account, 8, 6))],
-        vec![label("bitcoin "), Span::raw(short(&st.id.bitcoin_address, 10, 6))],
-        vec![label("claim "), Span::raw(short(&st.id.claim_pub, 8, 6))],
+        vec![label("pool account "), named(&st.id.pool_account)],
+        vec![label("bitcoin address "), named(&st.id.bitcoin_address)],
+        vec![label("claim key "), named(&st.id.claim_pub)],
         if st.shows_eth {
             vec![
-                label("ETH "),
+                label("ETH for gas "),
                 match st.eth {
                     Some(e) => Span::styled(format!("{e:.4}"), bold.fg(if e < 0.002 { th.bad } else { Color::Reset })),
                     None => Span::styled("?", th.dim()),
@@ -142,9 +207,8 @@ pub fn header_lines(st: &State, th: &Theme, width: u16) -> Vec<Line<'static>> {
         } else {
             vec![]
         },
-        if st.healthy == Some(false) && !st.health_error.is_empty() { vec![Span::styled(st.health_error.clone(), Style::new().fg(th.bad))] } else { vec![] },
     ];
-    [money, reverse, status, places].into_iter().flat_map(|row| flow(row, width)).collect()
+    Summary { forward: money, reverse, status, places, reverse_lead }
 }
 
 pub fn header(f: &mut Frame, area: Rect, st: &State, th: &Theme) {
@@ -154,7 +218,8 @@ pub fn header(f: &mut Frame, area: Rect, st: &State, th: &Theme) {
 pub fn page(f: &mut Frame, area: Rect, page: Page, st: &State, th: &Theme) {
     match page {
         Page::Overview => overview(f, area, st, th),
-        Page::Activity => activity(f, area, st, th, true),
+        Page::Activity => activity(f, area, st, th),
+        Page::Swaps => swaps(f, area, st, th),
         Page::Demand => demand(f, area, st, th),
         Page::Market => market(f, area, st, th),
         Page::Advisor => advisor(f, area, st, th),
@@ -174,8 +239,7 @@ fn pipeline(s: &Swap, th: &Theme) -> Line<'static> {
     Line::from(vec![Span::styled(dots, Style::new().fg(color)), Span::raw(format!(" {}", s.phase))])
 }
 
-fn overview(f: &mut Frame, area: Rect, st: &State, th: &Theme) {
-    let [top, bottom] = Layout::vertical([Constraint::Percentage(55), Constraint::Percentage(45)]).areas(area);
+fn swaps(f: &mut Frame, area: Rect, st: &State, th: &Theme) {
     let rows: Vec<Row> = st
         .swaps
         .iter()
@@ -222,21 +286,20 @@ fn overview(f: &mut Frame, area: Rect, st: &State, th: &Theme) {
         table(
             title,
             &["SWAP", "WAY", "PHASE", "        PAYS", "        GETS", "FEE", "AGE", "DEADLINE", "LOCK TX"],
-            window(rows, st.scroll[Page::Overview as usize]),
+            window(rows, st.scroll[Page::Swaps as usize]),
             &widths,
             th,
         ),
-        top,
+        area,
     );
-    activity(f, bottom, st, th, false);
 }
 
-/// The log as a feed. `full` is the page (scrolls, filters); otherwise the overview's pane of the latest warnings.
-fn activity(f: &mut Frame, area: Rect, st: &State, th: &Theme, full: bool) {
-    let only_warn = if full { st.only_warn } else { true };
+/// The log as a feed: scrolls, and filters to warnings.
+fn activity(f: &mut Frame, area: Rect, st: &State, th: &Theme) {
+    let only_warn = st.only_warn;
     let lines: Vec<_> = st.log.iter().filter(|l| !only_warn || l.entry.level != Level::Info).collect();
     let height = area.height.saturating_sub(2) as usize;
-    let back = if full { st.scroll[Page::Activity as usize].min(lines.len().saturating_sub(height)) } else { 0 };
+    let back = st.scroll[Page::Activity as usize].min(lines.len().saturating_sub(height));
     let end = lines.len() - back;
     let text: Vec<Line> = lines[end.saturating_sub(height)..end]
         .iter()
@@ -262,10 +325,9 @@ fn activity(f: &mut Frame, area: Rect, st: &State, th: &Theme, full: bool) {
         })
         .collect();
     let filter = if only_warn { " · warnings only" } else { "" };
-    let title = match (full, back) {
-        (false, _) => " Warnings and alerts ".to_string(),
-        (true, 0) => format!(" Activity{filter} · following "),
-        (true, b) => format!(" Activity{filter} · {b} lines back "),
+    let title = match back {
+        0 => format!(" Activity{filter} · following "),
+        b => format!(" Activity{filter} · {b} lines back "),
     };
     f.render_widget(Paragraph::new(text).block(panel(title, th)), area);
 }
@@ -841,14 +903,44 @@ mod tests {
     fn a_narrow_header_takes_more_lines_and_never_cuts_a_figure() {
         let (st, th) = (State::new(&FastBridgeConfig::default(), true, false, false), Theme::from_config(&ThemeConfig::default()));
 
-        let (wide, narrow) = (header_lines(&st, &th, 200), header_lines(&st, &th, 60));
+        let (wide, narrow) = (header_lines(&st, &th, 200), header_lines(&st, &th, 40));
 
-        assert_eq!(wide.len(), 4);
-        assert!(narrow.len() > 4);
-        assert!(narrow.iter().all(|l| l.width() <= 60), "{:?}", text(&narrow));
+        assert_eq!(wide.len(), 2);
+        assert!(narrow.len() > 2);
+        assert!(narrow.iter().all(|l| l.width() <= 40), "{:?}", text(&narrow));
         let figures = |lines: &[Line]| text(lines).concat().replace([' ', '│'], "");
         assert_eq!(figures(&wide), figures(&narrow));
         assert!(text(&narrow).iter().all(|l| !l.starts_with('│')));
+    }
+
+    #[test]
+    fn the_header_keeps_to_what_each_side_can_take_and_the_status_and_the_rest_is_on_the_overview() {
+        let (st, th) = (State::new(&FastBridgeConfig::default(), true, false, false), Theme::from_config(&ThemeConfig::default()));
+
+        let draw = |width| {
+            let mut term = ratatui::Terminal::new(ratatui::backend::TestBackend::new(width, 30)).expect("a terminal");
+            term.draw(|f| page(f, f.area(), Page::Overview, &st, &th)).expect("a draw");
+            let buf = term.backend().buffer();
+            (0..buf.area.height).map(|y| (0..buf.area.width).map(|x| buf[(x, y)].symbol()).collect::<String>()).collect::<Vec<_>>()
+        };
+
+        let (head, drawn, wide) = (text(&header_lines(&st, &th, 200)).join("\n"), draw(70), draw(140));
+
+        let at = |what: &str| drawn.iter().position(|l| l.contains(what)).unwrap_or_else(|| panic!("{what} is not drawn in\n{}", drawn.join("\n")));
+        assert_eq!(head.lines().count(), 2, "{head}");
+        assert!(head.contains("forward  free —") && head.contains("│  reverse  ") && head.contains("health") && head.contains("records"), "{head}");
+        assert!(!head.contains("promised") && !head.contains("fees earned") && !head.contains("claim "), "{head}");
+        // a section a direction, read from the top down, each figure on a line under its label, and no log
+        assert!(at("Forward ·") < at(" promised ") && at(" promised ") < at(" held ") && at(" held ") < at("Reverse ·"), "{}", drawn.join("\n"));
+        assert!(at("Reverse ·") < at(" state ") && at(" state ") < at("Provider") && at("Provider") < at(" claim key "), "{}", drawn.join("\n"));
+        assert!(!drawn.iter().any(|l| l.contains("Warnings")), "{}", drawn.join("\n"));
+        // with the room for it the two directions stand side by side
+        assert!(
+            wide.iter().any(|l| l.contains("Forward ·") && l.contains("Reverse ·"))
+                && wide.iter().any(|l| l.contains(" promised ") && l.contains(" can take ") || l.contains(" free ") && l.contains(" state ")),
+            "{}",
+            wide.join("\n")
+        );
     }
 
     #[test]

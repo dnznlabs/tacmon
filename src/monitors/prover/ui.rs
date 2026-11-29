@@ -8,7 +8,7 @@ use crate::{
     fmt::{dur, short},
     shell::{
         theme::Theme,
-        widgets::{flow, light, panel, table, window},
+        widgets::{self, flow, light, panel, scrolling, sections, table, window},
     },
 };
 use ratatui::{
@@ -166,15 +166,13 @@ pub fn page(f: &mut Frame, area: Rect, page: Page, st: &State, th: &Theme) {
         Page::Proofs => proofs(f, area, st, th),
         Page::Mining => mining(f, area, st, th),
         Page::Idle => idle(f, area, st, th),
-        Page::Log => log(f, area, st, th, true),
+        Page::Log => log(f, area, st, th),
     }
 }
 
 /// One line of a pane: what it is about, then what is known of it.
 fn kv(label: &'static str, value: Vec<Span<'static>>, th: &Theme) -> Line<'static> {
-    let mut spans = vec![Span::styled(format!(" {label:<14}"), th.dim())];
-    spans.extend(value);
-    Line::from(spans)
+    widgets::kv(label, 13, value, th)
 }
 
 /// A pane's title, saying so when what it shows is not from the last read.
@@ -194,7 +192,8 @@ fn on_off(on: bool, th: &Theme) -> Span<'static> {
     if on { Span::styled("on", Style::new().fg(th.good)) } else { Span::styled("off", th.dim()) }
 }
 
-fn status_lines(st: &State, th: &Theme) -> Vec<Line<'static>> {
+/// The Overview as one text, so the page scrolls as a whole: the prover, its jobs, then the machine under it.
+fn overview_lines(st: &State, th: &Theme, width: u16) -> Vec<Line<'static>> {
     let plain = |s: String| Span::raw(s);
     let dim = |s: String| Span::styled(s, th.dim());
     let mut daemon = vec![light(Some(st.health_ok), th)];
@@ -244,15 +243,10 @@ fn status_lines(st: &State, th: &Theme) -> Vec<Line<'static>> {
         dim(" · ceremony ".into()),
         st.ceremony.as_ref().filter(|_| st.ceremony_ok).map_or_else(|| dash(th), |c| ceremony_word(c, th)),
     ];
-    let mut lines = vec![
-        kv("prover", daemon, th),
-        kv("program", program, th),
-        kv("now", doing(st, th), th),
-        kv("waiting", waiting, th),
-        kv("a proof took", last, th),
-        kv("mining", mine, th),
-        kv("idle work", side, th),
-    ];
+    let prover =
+        vec![kv("state", daemon, th), kv("program", program, th), kv("now", doing(st, th), th), kv("waiting", waiting, th), kv("a proof took", last, th)];
+    let jobs = vec![kv("mining", mine, th), kv("idle work", side, th)];
+    let mut machine = Vec::new();
     if st.shows_unit {
         let unit = match &st.unit {
             Some(u) => {
@@ -270,7 +264,7 @@ fn status_lines(st: &State, th: &Theme) -> Vec<Line<'static>> {
             }
             None => vec![dash(th), dim("  (unit_cmd has given no answer)".into())],
         };
-        lines.push(kv("the unit", unit, th));
+        machine.push(kv("the unit", unit, th));
     }
     let room = match st.room {
         Some(r) => vec![
@@ -281,8 +275,8 @@ fn status_lines(st: &State, th: &Theme) -> Vec<Line<'static>> {
         ],
         None => vec![dash(th), dim("  (the machine's memory cannot be read here)".into())],
     };
-    lines.push(kv("the machine", room, th));
-    lines
+    machine.push(kv("memory", room, th));
+    sections(vec![("Prover".to_string(), prover), ("Jobs".to_string(), jobs), ("Machine".to_string(), machine)], width, th)
 }
 
 fn proof_rows(st: &State, th: &Theme, whose: Option<Whose>) -> Vec<Row<'static>> {
@@ -330,11 +324,8 @@ const PROOF_WIDTHS: [Constraint; 7] = [
 /// The prover in full, then the latest warnings: the proofs have a page of their own, so neither crowds the other
 /// out of a short terminal.
 fn overview(f: &mut Frame, area: Rect, st: &State, th: &Theme) {
-    let lines = status_lines(st, th);
-    let [top, bottom] =
-        Layout::vertical([Constraint::Length(u16::try_from(lines.len()).unwrap_or(u16::MAX).saturating_add(2)), Constraint::Fill(1)]).areas(area);
-    f.render_widget(Paragraph::new(lines).block(panel(" Prover ".into(), th)), top);
-    log(f, bottom, st, th, false);
+    let lines = overview_lines(st, th, area.width.saturating_sub(2));
+    scrolling(f, area, "Overview", lines, st.scroll[Page::Overview as usize], th);
 }
 
 fn proofs(f: &mut Frame, area: Rect, st: &State, th: &Theme) {
@@ -518,12 +509,12 @@ fn idle(f: &mut Frame, area: Rect, st: &State, th: &Theme) {
     f.render_widget(pane(ceremony, titled("Ceremony", st.ceremony_ok, st.ceremony.is_some(), "/ceremony")), bottom);
 }
 
-/// The log as a feed. `full` is the page (scrolls, filters); otherwise the Overview page's pane of the latest warnings.
-fn log(f: &mut Frame, area: Rect, st: &State, th: &Theme, full: bool) {
-    let only_warn = if full { st.only_warn } else { true };
+/// The log as a feed: scrolls, and filters to warnings.
+fn log(f: &mut Frame, area: Rect, st: &State, th: &Theme) {
+    let only_warn = st.only_warn;
     let lines: Vec<_> = st.log.iter().filter(|l| !only_warn || l.entry.level != Level::Info).collect();
     let height = area.height.saturating_sub(2) as usize;
-    let back = if full { st.scroll[Page::Log as usize].min(lines.len().saturating_sub(height)) } else { 0 };
+    let back = st.scroll[Page::Log as usize].min(lines.len().saturating_sub(height));
     let end = lines.len() - back;
     let text: Vec<Line> = lines[end.saturating_sub(height)..end]
         .iter()
@@ -546,10 +537,9 @@ fn log(f: &mut Frame, area: Rect, st: &State, th: &Theme, full: bool) {
         })
         .collect();
     let filter = if only_warn { " · warnings only" } else { "" };
-    let title = match (full, back) {
-        (false, _) => " Warnings ".to_string(),
-        (true, 0) => format!(" Log{filter} · following "),
-        (true, b) => format!(" Log{filter} · {b} lines back "),
+    let title = match back {
+        0 => format!(" Log{filter} · following "),
+        b => format!(" Log{filter} · {b} lines back "),
     };
     f.render_widget(Paragraph::new(text).block(panel(title, th)), area);
 }
@@ -737,8 +727,8 @@ mod tests {
         let at = |s: &str, what: &str| s.find(what).unwrap_or_else(|| panic!("{what} is not drawn in\n{s}"));
         assert!(at(&status, "pooltwo") < at(&status, "ownproof") && at(&status, "ownproof") < at(&status, "poolone"), "{status}");
         assert!(status.contains("5m00s ago") && status.contains("yours") && status.contains("✕ failed") && status.contains("not taken: the lease ran out"));
-        // the warnings sit under the prover on the first page, and the proofs are not there
-        assert!(overview.contains("▲ no work") && !overview.contains("poolone") && !status.contains("▲ no work"), "{overview}");
+        // neither the proofs nor the log are on the first page: each has a page
+        assert!(!overview.contains("poolone") && !overview.contains("▲") && !status.contains("▲"), "{overview}");
         assert!(mining.contains("poolone") && mining.contains("pooltwo") && !mining.contains("ownproof"), "{mining}");
         assert!(
             mining.contains("no work: come back tomorrow") && mining.contains("(1m00s ago · log)") && mining.contains("1 not made or not taken"),

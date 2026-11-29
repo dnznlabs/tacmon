@@ -3,8 +3,8 @@
 
 pub use crate::monitors::common::wire::{btc_address, health, txid_text, word32};
 use crate::monitors::{
-    common::wire::{asset, field, kept, log_detail, log_head, small, text, txid, units},
-    fast_bridge::model::{Ad, Capacity, Direction, Identity, Level, LogEntry, ReverseSide, ReverseStock, Role, Signal, Swap, Terms, UNIT, Want, tac},
+    common::wire::{asset, field, kept, log_detail, log_head, plain_level, small, text, txid, units},
+    fast_bridge::model::{Ad, Capacity, Direction, Identity, LogEntry, ReverseSide, ReverseStock, Role, Signal, Swap, Terms, UNIT, Want, tac},
 };
 use serde_json::Value;
 
@@ -142,7 +142,7 @@ pub fn silent_verdict(out: &str) -> Option<Option<u128>> {
 /// One line of the provider's log. `None` only for a blank line: anything that is not its JSON is shown as it is.
 pub fn log_line(raw: &str) -> Option<LogEntry> {
     let Ok(v) = serde_json::from_str::<Value>(raw) else {
-        return (!raw.trim().is_empty()).then(|| LogEntry::plain(Level::Info, kept(raw.trim().to_string())));
+        return (!raw.trim().is_empty()).then(|| LogEntry::plain(plain_level(raw), kept(raw.trim().to_string())));
     };
     let msg = text(&v, "msg");
     let signal = match msg.as_str() {
@@ -171,6 +171,7 @@ pub fn log_line(raw: &str) -> Option<LogEntry> {
 mod tests {
     use super::*;
     use crate::monitors::common::wire::{MAX_KEPT, eth_address};
+    use crate::monitors::fast_bridge::model::Level;
     use serde_json::json;
 
     #[test]
@@ -416,7 +417,7 @@ plain sats        1 confirmed coin, 30000 sats in all
 
         let e = log_line(raw).expect("an entry");
 
-        assert_eq!((e.msg.as_str(), e.level), ("Error: connect ECONNREFUSED", Level::Info));
+        assert_eq!((e.msg.as_str(), e.level), ("Error: connect ECONNREFUSED", Level::Warn));
     }
 
     #[test]
