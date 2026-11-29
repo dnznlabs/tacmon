@@ -45,7 +45,14 @@ Alpha software. No warranty. What `tacmon` shows is read from a provider's log, 
 
 For one fast bridge liquidity provider, in both directions: a bridger's TAC on Bitcoin for pool TAC (forward), and pool TAC for a TAC note on Bitcoin (reverse). It reads the provider's log, its local API, its swap records and the public board.
 
-Turn it on with `enabled = true` under `[fast_bridge]`. It expects a provider set up as Tacit's instructions describe and kept running as a systemd unit named `tacit-fastbridge-lp`, with its API on `127.0.0.1:8787` and its data in `/var/lib/tacit-fastbridge-lp`. Set up that way, that one line is the whole configuration; anything else is a setting.
+Turn it on in `~/.config/tacmon/config.toml`:
+
+```toml
+[fast_bridge]
+enabled = true
+```
+
+It expects a provider set up as Tacit's instructions describe and kept running as a systemd unit named `tacit-fastbridge-lp`, with its API on `127.0.0.1:8787` and its data in `/var/lib/tacit-fastbridge-lp`. Set up that way, those two lines are the whole configuration; anything else is a setting.
 
 | KEY | PAGE | SHOWS |
 |:---|:---|:---|
@@ -66,7 +73,14 @@ The Maintenance page prints the commands that keep the two directions stocked; `
 
 For one provider of Bitcoin for ETH (a fast bridge provider in pair mode), in both directions: a user's sats for pool ETH, and pool ETH for sats. It reads the provider's log, its local API, its swap records and the public board.
 
-Turn it on with `enabled = true` under `[btc_eth]`. It expects a provider made with Tacit's `setup.mjs` and kept running as a systemd unit named `tacit-fastbridge-lp-btc`, with its API on `127.0.0.1:8788` and its data in `/var/lib/tacit-fastbridge-lp-btc`.
+Turn it on in `~/.config/tacmon/config.toml`:
+
+```toml
+[btc_eth]
+enabled = true
+```
+
+It expects a provider made with Tacit's `setup.mjs` and kept running as a systemd unit named `tacit-fastbridge-lp-btc`, with its API on `127.0.0.1:8788` and its data in `/var/lib/tacit-fastbridge-lp-btc`.
 
 | KEY | PAGE | SHOWS |
 |:---|:---|:---|
@@ -85,7 +99,14 @@ Turn it on with `enabled = true` under `[btc_eth]`. It expects a provider made w
 
 For the Tacit prover (`tacit-prover`) on this machine: the proofs it makes, its mining of the proof pool, its salt grinding, and the help desk and ceremony it serves when idle. It reads the prover's local API, its log, two files in its directory and what the machine gives it, and nothing outside the machine unless you set `pool_api`.
 
-Turn it on with `enabled = true` under `[prover]`. It expects a prover installed with `tacit-prover install` and running as your systemd user unit `tacit-prover`, with its API on `127.0.0.1:47815` and its directory at `~/.tacit-prover`.
+Turn it on in `~/.config/tacmon/config.toml`:
+
+```toml
+[prover]
+enabled = true
+```
+
+It expects a prover installed with `tacit-prover install` and running as your systemd user unit `tacit-prover`, with its API on `127.0.0.1:47815` and its directory at `~/.tacit-prover`.
 
 | KEY | PAGE | SHOWS |
 |:---|:---|:---|
