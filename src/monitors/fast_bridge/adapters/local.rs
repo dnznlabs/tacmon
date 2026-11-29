@@ -2,15 +2,15 @@
 
 use super::wire;
 use crate::monitors::{
-    common::local::{follow, json_records, not_found},
+    common::local::{follow, json_records, not_found, run_once},
     fast_bridge::{
         model::{Level, LogEntry, ReverseStock, Swap},
         ports::{Fut, Inventory, LogFeed, SilentCheck, SwapStore},
     },
 };
 use anyhow::{Context, bail};
-use std::{path::PathBuf, process::Stdio, time::Duration};
-use tokio::{io::AsyncReadExt, sync::mpsc::Receiver};
+use std::{path::PathBuf, time::Duration};
+use tokio::sync::mpsc::Receiver;
 
 pub struct CommandLog {
     cmd: Vec<String>,
@@ -39,27 +39,9 @@ pub fn create_command_inventory(cmd: &[String]) -> CommandInventory {
     CommandInventory { cmd: cmd.to_vec() }
 }
 
-/// One run of a command that holds the key, with `more` after its own arguments: whether it succeeded, and what it
-/// printed. This process only reads that.
+/// One run of a command that holds the key, with `more` after its own arguments. This process only reads what it prints.
 async fn run(cmd: &[String], more: &[&str], wait: Duration) -> anyhow::Result<(bool, String)> {
-    let Some((prog, args)) = cmd.split_first() else { bail!("the command is empty") };
-    // no stdin: a sudo inside cannot stop to ask for a password, it fails instead
-    let mut child = tokio::process::Command::new(prog)
-        .args(args)
-        .args(more)
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::null())
-        .kill_on_drop(true)
-        .spawn()?;
-    let mut out = Vec::new();
-    let stdout = child.stdout.take().context("no stdout")?;
-    let read = async {
-        stdout.take(MAX_STATUS).read_to_end(&mut out).await?;
-        child.wait().await
-    };
-    let status = tokio::time::timeout(wait, read).await.context("the command took too long")??;
-    Ok((status.success(), String::from_utf8_lossy(&out).into_owned()))
+    run_once(cmd, more, wait, MAX_STATUS).await
 }
 
 impl Inventory for CommandInventory {
