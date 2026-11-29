@@ -1,7 +1,7 @@
 //! Configuration: a TOML file, every field optional. The shell owns the theme; each monitor owns a section, and
 //! `[shared]` holds what monitors would otherwise each be told the same.
 
-use crate::monitors::{btc_eth::BtcEthConfig, fast_bridge::FastBridgeConfig};
+use crate::monitors::{btc_eth::BtcEthConfig, fast_bridge::FastBridgeConfig, prover::ProverConfig};
 use anyhow::{Context, Result};
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
@@ -15,6 +15,7 @@ pub struct Config {
     pub shared: SharedConfig,
     pub fast_bridge: FastBridgeConfig,
     pub btc_eth: BtcEthConfig,
+    pub prover: ProverConfig,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -65,6 +66,7 @@ impl Default for Config {
             shared: SharedConfig::default(),
             fast_bridge: FastBridgeConfig::default(),
             btc_eth: BtcEthConfig::default(),
+            prover: ProverConfig::default(),
         }
     }
 }

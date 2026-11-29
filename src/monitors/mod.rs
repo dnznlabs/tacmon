@@ -3,6 +3,7 @@
 pub mod btc_eth;
 pub mod common;
 pub mod fast_bridge;
+pub mod prover;
 
 use crate::{config::Config, shell::monitor::Monitor};
 
@@ -10,6 +11,7 @@ use crate::{config::Config, shell::monitor::Monitor};
 pub const KNOWN: &[(&str, &str, &str)] = &[
     ("fast-bridge", "fast_bridge", "a fast bridge liquidity provider on this machine"),
     ("btc-eth", "btc_eth", "a provider of Bitcoin for ETH on this machine"),
+    ("prover", "prover", "the Tacit prover on this machine"),
 ];
 
 /// The monitors the configuration turns on: each is off until its section says `enabled = true`. `demo` runs every
@@ -21,6 +23,9 @@ pub fn create_monitors(cfg: &Config, demo: bool) -> Vec<Box<dyn Monitor>> {
     }
     if demo || cfg.btc_eth.enabled {
         out.push(Box::new(btc_eth::create_btc_eth(&cfg.btc_eth, demo)));
+    }
+    if demo || cfg.prover.enabled {
+        out.push(Box::new(prover::create_prover(&cfg.prover, demo)));
     }
     out
 }

@@ -7,8 +7,8 @@
 ## Overview
 
 `tacmon` is a terminal activity monitor for operators of Tacit services, in the spirit of `htop` and `k9s`: it watches what the operator runs, on the machine it runs on, and is not a view of the network. Two levels: a
-**monitor** per kind of service, then that monitor's **pages**. Two monitors exist: `fast-bridge`, for a fast bridge
-liquidity provider, and `btc-eth`, for the same daemon run as a provider of Bitcoin for ETH. Every monitor is read only: it never sees a service's key and never changes a service. What needs the key, it prints as a
+**monitor** per kind of service, then that monitor's **pages**. Three monitors exist: `fast-bridge`, for a fast bridge
+liquidity provider, `btc-eth`, for the same daemon run as a provider of Bitcoin for ETH, and `prover`, for the Tacit prover daemon. Every monitor is read only: it never sees a service's key and never changes a service. What needs the key, it prints as a
 command for a helper in `scripts/helpers/`.
 
 ## Working Agreements
@@ -32,9 +32,9 @@ For anyone changing this repo, human or agent.
 | `src/shell/` | the terminal, the event loop, the shared keys, the frame around a monitor |
 | `src/shell/monitor.rs` | the `Monitor` trait: the port every monitor implements |
 | `src/shell/splash.rs` | the animated start screen: the Tacit mark in braille, drawn from the brand SVG's geometry |
-| `src/shell/widgets.rs` | drawing pieces monitors share, so pages look like one tool |
+| `src/shell/widgets.rs` | drawing pieces monitors share, so pages look like one tool: the status light, panels, tables, and `flow`, which fills a header's lines |
 | `src/monitors/mod.rs` | `create_monitors`: the one place that lists the monitors |
-| `src/monitors/common/` | what monitors of a provider share: bounded HTTP (`http`), the log follower and record reader (`local`), lenient JSON readers and the checks on what reaches a URL or a command (`wire`), fee arithmetic and what an explorer reports (`model`), `Fut`, `QUEUE` and the `Chain` port (`ports`), how a Bitcoin transaction stands and whose turn it is to be asked about (`chain`), the pool's lock log read a round at a time (`pool`), a reader's way to its state (`feed`) |
+| `src/monitors/common/` | what monitors share: bounded HTTP (`http`), the log follower, the bounded command runner and the record reader (`local`), lenient JSON readers and the checks on what reaches a URL or a command (`wire`), fee arithmetic and what an explorer reports (`model`), `Fut`, `QUEUE` and the `Chain` port (`ports`), how a Bitcoin transaction stands and whose turn it is to be asked about (`chain`), the pool's lock log read a round at a time (`pool`), a reader's way to its state (`feed`) |
 | `src/monitors/btc_eth/` | the BTC-ETH monitor, in the same shape as `fast_bridge`: `model`, `ports`, `adapters/`, `feed`, `state`, `advisor`, `ledger`, `upkeep`, `ui` |
 | `src/monitors/fast_bridge/model.rs` | the domain: no I/O, no wire formats |
 | `src/monitors/fast_bridge/ports.rs` | one trait per outside capability |
@@ -45,6 +45,7 @@ For anyone changing this repo, human or agent.
 | `src/monitors/fast_bridge/ledger.rs` | the Bitcoin transactions of the swaps and the addresses as rows, and which are stuck, pure |
 | `src/monitors/fast_bridge/upkeep.rs` | what keeping the provider stocked takes now, and the commands for it, pure |
 | `src/monitors/fast_bridge/ui.rs` | the header and one function per page |
+| `src/monitors/prover/` | the prover monitor, in the same shape less what only a provider has: `model`, `ports`, `adapters/`, `feed`, `state`, `ui` |
 | `scripts/helpers/fast-bridge` | runs tacit's upkeep tools with the provider's key: the one file here that handles a key |
 | `scripts/backup-swaps.sh` | snapshots a provider's swap records: the one piece of state a provider cannot lose |
 | `SECURITY.md` | the threat model and the numbered claims the reviews attack |
@@ -80,7 +81,7 @@ For anyone changing this repo, human or agent.
 - **Wire formats stay in `adapters/wire.rs`.** The provider's log messages and record fields are not a stable interface: read them leniently, and show what is not recognised as it is.
 - **A failed read is `None`, never a made-up zero.** The state keeps the last value and marks the source as not answering. A failed status, or an answer missing what it must carry, is a failed read.
 - **The Advisor is about being chosen, not about earning the most.** It marks the fee that matches the cheapest other provider and names a fee the app would flag as high (`advisor::HIGH_FEE_BPS`, the app's `warnFeeBps`); it never recommends raising a fee. The `btc_eth` Advisor also says what a swap costs by the provider's books and from what size the fee covers it: as what covering it would take and what that does to being picked, never as a fee to set.
-- **Both monitors keep Market, Advisor, Maint and Tx on keys 4 to 7.** A page one monitor alone has (Demand, Books) goes on 3; the pages they share keep the same headings, hints and wording (`min` and `max`, `cheapest`).
+- **Both provider monitors keep Market, Advisor, Maint and Tx on keys 4 to 7.** Every monitor has its first page on 1 and its log on 2; `prover` has none of the other four and puts its own (Proofs, Mining, Idle) on 3 to 5. A page one monitor alone has (Demand, Books) goes on 3; the pages they share keep the same headings, hints and wording (`min` and `max`, `cheapest`).
 - **The board carries every pair.** An ad or a want is this provider's market only when its asset is the one `/info` names; `State::sift` keeps those and counts the rest.
 - **TAC amounts come from swap records, never from the chain.** An explorer sees sats; a row no swap names shows sats and says a note may ride on it.
 - **What an explorer is asked is bounded and said.** Two addresses, the transactions of `ledger::MAX_SWAPS` swaps, `chain::MAX_LOOKUPS` by id a round, none again once `ledger::SETTLED` deep, and whether a note sent away from the main address is spent for `feed::MAX_AWAY` transactions a round, taking turns, none again once it is. The Ethereum RPC is asked for the pool's lock log over at most `pool::POOL_LOOKBACK` blocks, by contract and topic only: whose a lock is gets decided here, from the swap record's leaf, and never by a filter sent to the node. A new kind of request is a change to claim 4 in `SECURITY.md`.
@@ -101,7 +102,7 @@ For anyone changing this repo, human or agent.
 
 ### Documentation
 
-A change is not done until the documents describing what it changed are updated in the same change: `README.md`, the monitor's guide (`docs/fast-bridge.md`, `docs/btc-eth.md`), this file, `SECURITY.md`, `config.example.toml`. The README is the short version: what a monitor's page, setting or command does in detail goes in the monitor's guide under `docs/`. A change that touches none of them can say so.
+A change is not done until the documents describing what it changed are updated in the same change: `README.md`, the monitor's guide (`docs/fast-bridge.md`, `docs/btc-eth.md`, `docs/prover.md`), this file, `SECURITY.md`, `config.example.toml`. The README is the short version: what a monitor's page, setting or command does in detail goes in the monitor's guide under `docs/`. A change that touches none of them can say so.
 
 ## Commits
 
@@ -109,9 +110,9 @@ A change is not done until the documents describing what it changed are updated 
 - **Subject under 72 characters.** For a small change that is the whole message.
 - **A body only when the subject is not enough:** a sentence or two of why. Not the diff, not what was tried first, not how it was verified.
 - Point at updated documents where it helps: `See: SECURITY.md`.
-- An agent ends its commits with `Co-Authored-By: <model> <noreply@anthropic.com>`, and commits or pushes only when asked.
+- Commits carry no `Co-Authored-By:` line. An agent commits or pushes only when asked.
 - Contributors work on a branch and open a pull request. CI (`.github/workflows/ci.yml`) runs `make lint`, `make test` and a locked release build on every pull request; all three must pass.
-- **Hooks check and report; they never rewrite files.** `scripts/pre-commit.sh` runs `cargo fmt --check` and clippy. Run `make fmt` yourself.
+- **Hooks check and report; they never rewrite files.** `scripts/pre-commit.sh` runs `cargo fmt --check` and clippy. Run `make fmt` yourself. `scripts/commit-msg.sh` refuses a subject with no type or over 72 characters, and a `!` without its footer.
 - **Nothing private in a tracked file:** no keys, tokens, RPC URLs with credentials, or personal details. A hook scans each commit for secrets.
 - **A plain clone must work.** A tracked file may reach for `../shared`, but a missing checkout is a no-op, never a failure. Without it `make init` installs the devbox packages and the git hooks itself.
 
@@ -128,4 +129,10 @@ A change is not done until the documents describing what it changed are updated 
 - What needs the key comes through the `Inventory` port, behind `status_cmd`, and the `SilentCheck` port, behind `normalize_cmd`: a child process holds the key, tacmon reads its output. The only argument tacmon ever adds to either is `--txid <64 hex>`, which keeps the tool a dry run. Nothing is flagged as a silent send by its shape on the chain: only on that tool's word. Never read `FB_LP_KEY` or the environment file in the crate.
 - tacit's upkeep tools exit silently when started through a symlinked path: the helper `cd`s to the real path first.
 - `[shared]` is for a setting more than one monitor has under the same name and that is empty by default: empty is how a monitor says it has none of its own. A setting with a default of its own (`boards`) cannot be shared that way.
+- `prover.pool_api` is the prover monitor's one outside read and is empty by default. What it sends is in claim 4: a new path, or anything of the operator's in a request, changes that claim.
+- `prover.unit_cmd` runs every `refresh.files_secs` through `common::local::run_once`, which bounds a run's output and time: use it for any command run to completion, and `follow` for one that is followed.
+- The prover is sent GETs only. Its `/mine`, `/helpdesk` and `/ceremony` take a POST that switches a job, and `/prove` one that starts a proof: no adapter may send either, and a new path read is a change to claims 2 and 4 in `SECURITY.md`.
+- The prover runs as a systemd user unit, so its log needs `journalctl --user`, and `-o short-unix` for the times: its own lines carry none.
+- The prover's API has no list of proofs. The tables are built from its log lines, read by their words in `prover/adapters/wire.rs`: a reworded line shows in the Log page as it is and stops counting as a proof.
+- Only `timing.json` and `ceremony/log` are opened in the prover's directory. `pool-lease.json` beside them holds a lease token: never read it.
 - `config.example.toml` is generated: edit the defaults in the `config.rs` files, not the file.

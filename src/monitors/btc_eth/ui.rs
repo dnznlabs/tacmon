@@ -10,7 +10,7 @@ use crate::{
     fmt::{dur, pct, short},
     shell::{
         theme::Theme,
-        widgets::{light, panel, table, window},
+        widgets::{flow, light, panel, table, window},
     },
 };
 use ratatui::{
@@ -41,34 +41,6 @@ fn price(p: f64) -> String {
 /// "+0.04%": a lean, which can be either way.
 fn lean(bps: i64) -> String {
     format!("{}{}", if bps < 0 { "−" } else { "+" }, pct(bps.unsigned_abs()))
-}
-
-/// Fills lines with groups, starting a new line when the next group would not fit. A group is never split:
-/// a figure cut off at the edge of the terminal reads as a smaller figure.
-fn flow(groups: Vec<Vec<Span<'static>>>, width: u16) -> Vec<Line<'static>> {
-    const GAP: &str = "   ";
-    const DIVIDER: &str = "│  ";
-    let mut lines: Vec<Line> = Vec::new();
-    for group in groups.into_iter().filter(|g| !g.is_empty()) {
-        let wide = Line::from(group.clone()).width();
-        match lines.last_mut() {
-            Some(line) if line.width() + GAP.len() + wide <= usize::from(width) => {
-                line.spans.push(Span::raw(GAP));
-                line.spans.extend(group);
-            }
-            _ => {
-                // a divider separates two groups on one line; at the start of a line it separates nothing
-                let mut group = group;
-                if let Some(first) = group.first_mut()
-                    && let Some(rest) = first.content.strip_prefix(DIVIDER)
-                {
-                    first.content = rest.to_string().into();
-                }
-                lines.push(Line::from(group));
-            }
-        }
-    }
-    lines
 }
 
 /// The header at this width: each direction, then the books, then status, then where the provider is. Each starts
