@@ -27,10 +27,12 @@ For anyone changing this repo, human or agent.
 | Path | |
 |---|---|
 | `src/main.rs` | the composition root: arguments, config, monitors, shell |
-| `src/config.rs` | the TOML file: `[theme]` plus one section per monitor |
+| `src/config.rs` | the TOML file: `[theme]`, `[host]` plus one section per monitor |
+| `src/host/` | the machine tacmon runs on: the `Host` port, `Meters` (rates and history from its samples), the `/proc` adapter and the fixed one `--demo` uses |
 | `src/fmt.rs` | formatting every monitor shares |
 | `src/shell/` | the terminal, the event loop, the shared keys, the frame around a monitor |
 | `src/shell/monitor.rs` | the `Monitor` trait: the port every monitor implements |
+| `src/shell/strip.rs` | the line under every header: the machine's CPU, memory, disk and network, as a bar or a sparkline (`[theme] meter`) |
 | `src/shell/splash.rs` | the animated start screen: the Tacit mark in braille, drawn from the brand SVG's geometry |
 | `src/shell/widgets.rs` | drawing pieces monitors share, so pages look like one tool: the status light, panels, tables, `flow`, which fills a header's lines, and `kv`, `fact`, `sections` and `scrolling`, which lay a page out as labelled rows in sections that scroll |
 | `src/monitors/mod.rs` | `create_monitors`: the one place that lists the monitors |
@@ -135,4 +137,5 @@ A change is not done until the documents describing what it changed are updated 
 - The prover runs as a systemd user unit, so its log needs `journalctl --user`, and `-o short-unix` for the times: its own lines carry none.
 - The prover's API has no list of proofs. The tables are built from its log lines, read by their words in `prover/adapters/wire.rs`: a reworded line shows in the Log page as it is and stops counting as a proof.
 - Only `timing.json` and `ceremony/log` are opened in the prover's directory. `pool-lease.json` beside them holds a lease token: never read it.
+- The machine strip belongs to the shell, not to a monitor: it describes the machine, whichever service is in front. Disk traffic is every whole disk's (partitions, loop, zram and device-mapper left out), not the `[host] disk` filesystem's alone: on btrfs and overlay roots a path does not lead to one device.
 - `config.example.toml` is generated: edit the defaults in the `config.rs` files, not the file.

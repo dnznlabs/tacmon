@@ -3,10 +3,12 @@
 
 pub mod monitor;
 mod splash;
+mod strip;
 pub mod theme;
 pub mod widgets;
 
 use crate::fmt::now;
+use crate::host::{Host, Meters};
 use anyhow::{Result, anyhow};
 use monitor::{Monitor, Wake};
 use ratatui::{
@@ -48,6 +50,9 @@ pub struct Shell {
     notice: Option<(String, u64)>,
     /// Esc asked whether to quit: it is too easy to hit by accident to quit on its own.
     asking: bool,
+    /// This machine, for the strip under the header; `None` when the theme turns the strip off.
+    host: Option<Box<dyn Host>>,
+    meters: Meters,
 }
 
 /// The most sent to the clipboard at once. Terminals cap OSC 52 near here; the commands copied are a few hundred bytes.
@@ -76,7 +81,7 @@ fn osc52(text: &str) -> Option<String> {
 
 impl Shell {
     /// Must be called inside the runtime: it starts every monitor's readers.
-    pub fn new(mut monitors: Vec<Box<dyn Monitor>>, theme: Theme) -> Result<Self> {
+    pub fn new(mut monitors: Vec<Box<dyn Monitor>>, theme: Theme, host: Option<Box<dyn Host>>) -> Result<Self> {
         if monitors.is_empty() {
             return Err(anyhow!("no monitor is enabled in the configuration"));
         }
@@ -85,7 +90,16 @@ impl Shell {
         for m in &mut monitors {
             m.start(Wake::new(tx.clone(), pending.clone()));
         }
-        Ok(Self { monitors, theme, at: 0, page: 0, quit: false, tx, rx, pending, notice: None, asking: false })
+        let mut shell = Self { monitors, theme, at: 0, page: 0, quit: false, tx, rx, pending, notice: None, asking: false, host, meters: Meters::default() };
+        // the first sample has figures but no rates: those need the next, a tick later
+        shell.sample();
+        Ok(shell)
+    }
+
+    fn sample(&mut self) {
+        if let Some(h) = &mut self.host {
+            self.meters.take(h.sample());
+        }
     }
 
     /// `page` or `monitor/page`, by name, as `--snapshot` takes it.
@@ -108,9 +122,14 @@ impl Shell {
     pub async fn snapshot(&mut self, wait: Duration, width: u16, height: u16) -> Result<String> {
         // capped: an instant an absurd wait away cannot be represented
         let until = tokio::time::Instant::now() + wait.min(Duration::from_secs(3600));
+        let mut tick = tokio::time::interval_at(tokio::time::Instant::now() + Duration::from_secs(1), Duration::from_secs(1));
         // taken in as it arrives: the readers' queues are bounded, and they wait while nothing drains them
-        while let Ok(Some(_)) = tokio::time::timeout_at(until, self.rx.recv()).await {
-            self.refresh();
+        loop {
+            tokio::select! {
+                msg = self.rx.recv() => match msg { Some(_) => self.refresh(), None => break },
+                _ = tick.tick() => self.sample(),
+                () = tokio::time::sleep_until(until) => break,
+            }
         }
         self.refresh();
         let mut term = Terminal::new(TestBackend::new(width, height))?;
@@ -208,8 +227,10 @@ impl Shell {
     }
 
     fn on_msg(&mut self, msg: Msg) {
-        if let Msg::Key(k) = msg {
-            self.on_key(k);
+        match msg {
+            Msg::Key(k) => self.on_key(k),
+            Msg::Tick => self.sample(),
+            Msg::Wake => {}
         }
     }
 
@@ -239,9 +260,10 @@ impl Shell {
     fn draw(&self, f: &mut Frame) {
         let (th, m) = (&self.theme, &self.monitors[self.at]);
         let many = self.monitors.len() > 1;
+        let (inner, strip) = (f.area().width.saturating_sub(2), u16::from(self.host.is_some()));
         let [bar, head, tabs, body, foot] = Layout::vertical([
             Constraint::Length(u16::from(many)),
-            Constraint::Length(m.header_height(f.area().width.saturating_sub(2), th) + 2),
+            Constraint::Length(m.header_height(inner, th) + strip + 2),
             Constraint::Length(1),
             Constraint::Min(0),
             Constraint::Length(1),
@@ -257,7 +279,12 @@ impl Shell {
             Span::raw(format!("{} ", m.subject())),
         ]);
         let frame = Block::bordered().border_style(Style::new().fg(th.accent)).title(title);
-        m.draw_header(f, frame.inner(head), th);
+        // the status keeps its lines first: in a short terminal the strip is what goes
+        let [status, machine] = Layout::vertical([Constraint::Length(m.header_height(inner, th)), Constraint::Fill(1)]).areas(frame.inner(head));
+        m.draw_header(f, status, th);
+        if strip > 0 {
+            f.render_widget(Paragraph::new(strip::line(&self.meters, inner, th)), machine);
+        }
         f.render_widget(frame, head);
         let titles = m.pages().iter().enumerate().map(|(i, p)| format!("{} {p}", i + 1));
         f.render_widget(Tabs::new(titles).select(self.page).style(th.dim()).highlight_style(picked), tabs);
@@ -319,7 +346,7 @@ mod tests {
                 ""
             }
         }
-        Shell::new(vec![Box::new(Blank)], Theme::from_config(&crate::config::ThemeConfig::default())).expect("a shell")
+        Shell::new(vec![Box::new(Blank)], Theme::from_config(&crate::config::ThemeConfig::default()), None).expect("a shell")
     }
 
     #[test]

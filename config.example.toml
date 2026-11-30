@@ -6,6 +6,11 @@ good = "green"
 warn = "yellow"
 bad = "red"
 dim = "242"
+meter = "bar"
+icons = "plain"
+
+[host]
+disk = "/"
 
 [shared]
 eth_rpc = ""

@@ -5,13 +5,17 @@
 
 mod config;
 mod fmt;
+mod host;
 mod monitors;
 mod shell;
 
 use anyhow::{Result, anyhow};
 use clap::Parser;
 use config::Config;
-use shell::{Shell, theme::Theme};
+use shell::{
+    Shell,
+    theme::{Meter, Theme},
+};
 use std::{
     path::{Path, PathBuf},
     process::ExitCode,
@@ -58,7 +62,12 @@ async fn main() -> Result<ExitCode> {
         eprint!("{}", setup_help(read_from.as_deref(), Config::default_path().as_deref()));
         return Ok(ExitCode::from(2));
     }
-    let mut shell = Shell::new(monitors, Theme::from_config(&cfg.theme))?;
+    let host = match (cfg.theme.meter, args.demo) {
+        (Meter::Off, _) => None,
+        (_, true) => Some(host::create_demo_host()),
+        (_, false) => Some(host::create_host(&cfg.host.disk)),
+    };
+    let mut shell = Shell::new(monitors, Theme::from_config(&cfg.theme), host)?;
     run(&mut shell, &args, cfg.splash).await?;
     Ok(ExitCode::SUCCESS)
 }

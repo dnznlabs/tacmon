@@ -2259,6 +2259,7 @@ dependencies = [
  "clap",
  "ratatui",
  "reqwest",
+ "rustix",
  "serde",
  "serde_json",
  "tokio",

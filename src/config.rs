@@ -2,6 +2,7 @@
 //! `[shared]` holds what monitors would otherwise each be told the same.
 
 use crate::monitors::{btc_eth::BtcEthConfig, fast_bridge::FastBridgeConfig, prover::ProverConfig};
+use crate::shell::theme::{Icons, Meter};
 use anyhow::{Context, Result};
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
@@ -12,6 +13,7 @@ pub struct Config {
     /// The animated start screen. `--no-splash` turns it off for one run.
     pub splash: bool,
     pub theme: ThemeConfig,
+    pub host: HostConfig,
     pub shared: SharedConfig,
     pub fast_bridge: FastBridgeConfig,
     pub btc_eth: BtcEthConfig,
@@ -27,6 +29,24 @@ pub struct ThemeConfig {
     pub warn: String,
     pub bad: String,
     pub dim: String,
+    /// The strip of this machine's CPU, memory, disk and network under the header: "bar", "spark" or "off".
+    pub meter: Meter,
+    /// What names each figure on the strip: "plain" words, or "nerd" for a Nerd Font's glyphs.
+    pub icons: Icons,
+}
+
+/// The machine tacmon runs on, as the strip under the header shows it.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct HostConfig {
+    /// A path on the filesystem whose space the strip shows. Disk traffic is every disk's.
+    pub disk: PathBuf,
+}
+
+impl Default for HostConfig {
+    fn default() -> Self {
+        Self { disk: "/".into() }
+    }
 }
 
 /// The outside services every monitor may be pointed at. Each is empty by default, and a monitor uses one only
@@ -63,6 +83,7 @@ impl Default for Config {
         Self {
             splash: true,
             theme: ThemeConfig::default(),
+            host: HostConfig::default(),
             shared: SharedConfig::default(),
             fast_bridge: FastBridgeConfig::default(),
             btc_eth: BtcEthConfig::default(),
@@ -73,7 +94,15 @@ impl Default for Config {
 
 impl Default for ThemeConfig {
     fn default() -> Self {
-        Self { accent: "cyan".into(), good: "green".into(), warn: "yellow".into(), bad: "red".into(), dim: "242".into() }
+        Self {
+            accent: "cyan".into(),
+            good: "green".into(),
+            warn: "yellow".into(),
+            bad: "red".into(),
+            dim: "242".into(),
+            meter: Meter::default(),
+            icons: Icons::default(),
+        }
     }
 }
 

@@ -18,6 +18,9 @@ Cargo.toml
 deny.toml
 src/config.rs
 src/fmt.rs
+src/host/memory.rs
+src/host/mod.rs
+src/host/proc.rs
 src/main.rs
 src/monitors/btc_eth/adapters/http.rs
 src/monitors/btc_eth/adapters/local.rs
@@ -74,6 +77,7 @@ src/monitors/prover/ui.rs
 src/shell/mod.rs
 src/shell/monitor.rs
 src/shell/splash.rs
+src/shell/strip.rs
 src/shell/theme.rs
 src/shell/widgets.rs
 scripts/helpers/fast-bridge

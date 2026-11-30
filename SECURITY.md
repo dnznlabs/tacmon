@@ -52,6 +52,11 @@ the machine's memory. It starts its `log_cmd` and, every ten seconds by default,
 `systemctl show` unless the operator names another. It asks nothing outside the machine unless `pool_api` is set,
 and then sends that API one `GET /prover/pool` a minute, with no address in it.
 
+The strip under every monitor's header reads the machine itself, once a second: `/proc/stat`, `/proc/meminfo`,
+`/proc/diskstats` and `/proc/net/dev`, and the size and free space of the filesystem holding `[host] disk` (`/` by
+default), asked of the kernel with `statvfs`, which opens nothing on it. With `[theme] meter = "off"` it reads none of
+them, and `--demo` reads none either.
+
 ## Threat model
 
 **Trusted:** the operator, the machine, the config file and the command line. The config names a command to run
@@ -69,7 +74,7 @@ and then sends that API one `GET /prover/pool` a minute, with no address in it.
 | what `status_cmd` prints | tacit's status tool, which reads the pool and the explorers |
 | the prover's local API | whatever answers on that port |
 | the proof pool's API (`pool_api`) | the pool's operator |
-| what `unit_cmd` prints, and `/proc/meminfo` | the service manager and the kernel |
+| what `unit_cmd` prints, the files read under `/proc` and `statvfs` | the service manager and the kernel |
 | the prover's log, `timing.json` and `ceremony/log` | the prover and the ceremony's tool, but they carry what the pool, the help desk and the ceremony's coordinator said |
 
 **What an attacker could want**, most serious first:
@@ -88,7 +93,7 @@ These are what the review is told to break. Each names what holds it up.
 
 | # | Claim | Held up by |
 |---|---|---|
-| 1 | The binary reads, requests and stores no private key, and opens no file in a provider's data directory but its swap records; of its quotes (`btc-eth`) it reads the files' names and times only. In the prover's directory it opens `timing.json` and `ceremony/log` and no other path, so never the pool lease. `scripts/helpers/fast-bridge` reads the provider's, and passes it only to the environment of the tacit tool it runs. | review; there is no code path in the crate that takes one |
+| 1 | The binary reads, requests and stores no private key, and opens no file in a provider's data directory but its swap records; of its quotes (`btc-eth`) it reads the files' names and times only. In the prover's directory it opens `timing.json` and `ceremony/log` and no other path, so never the pool lease. Of the machine it opens `/proc/stat`, `/proc/meminfo`, `/proc/diskstats` and `/proc/net/dev`, and of `[host] disk` it asks only the filesystem's size. `scripts/helpers/fast-bridge` reads the provider's, and passes it only to the environment of the tacit tool it runs. | review; there is no code path in the crate that takes one |
 | 2 | Nothing is written to disk and no service is changed: every request is a read. The prover, whose paths also take a `POST` that changes it, is only ever sent a `GET`. | a test of what the prover is sent; review |
 | 3 | No `unsafe` in this crate. | `#![forbid(unsafe_code)]`, enforced by the compiler; `make audit-checks` |
 | 4 | The only outbound connections are to hosts in the config, through a proxy where `HTTP_PROXY`, `HTTPS_PROXY` or `ALL_PROXY` names one. A redirect is never followed and its body is never read as an answer. The explorer (each monitor's own `btc_explorer`) is sent the provider's main and reverse addresses and the ids of the Bitcoin transactions its 50 most recent swaps name, with, from `fast-bridge` only, the ids of transactions it listed at the main address itself when asked whether an output of one is spent, and nothing else; only an address that reads as one, or 64 hex digits, goes into its URL. The RPC is sent the pool account, for its balance (by either monitor, each to its own `eth_rpc`, and by `btc-eth` only an account that reads as an address), and where `pool_contract` is set the pool contract's address, one event's topic and a range of blocks: no leaf, swap id or hash of the provider's. `eth_explorer` is never connected to. The `prover` monitor connects to its `url`, with `GET /health`, `/mine`, `/helpdesk` and `/ceremony`, and where `pool_api` is set to that, with `GET /prover/pool`; it sends nothing of the operator's in any of them. A setting under `[shared]` is each monitor's own wherever its own is empty, so it sends what each enabled monitor would. `--demo` makes none. | tests; review |

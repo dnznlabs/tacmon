@@ -123,6 +123,17 @@ enabled = true
 btc_explorer = "https://mempool.space/api"   # this monitor's own wins
 ```
 
+Under every monitor's header is a line about this machine: CPU, memory, the space on the disk holding `[host] disk` (`/` by default), the disks' reads and writes, and network in and out. `[theme]` sets how it looks: `meter = "bar"`, `"spark"` for the last few seconds as a sparkline, or `"off"`, which also stops it reading anything; and `icons = "plain"` words or `"nerd"` for a Nerd Font's glyphs.
+
+```toml
+[theme]
+meter = "spark"
+icons = "nerd"
+
+[host]
+disk = "/var/lib"
+```
+
 Nothing leaves the machine that you did not configure. Every setting that asks an outside service for something, or runs a command with a provider's key, is empty by default, and each monitor's guide says what it sends.
 
 ## Security
