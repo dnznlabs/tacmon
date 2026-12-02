@@ -48,7 +48,8 @@ For anyone changing this repo, human or agent.
 | `src/monitors/fast_bridge/upkeep.rs` | what keeping the provider stocked takes now, and the commands for it, pure |
 | `src/monitors/fast_bridge/ui.rs` | the header, the Overview page built from the same groups, and one function per page |
 | `src/monitors/prover/` | the prover monitor, in the same shape less what only a provider has: `model`, `ports`, `adapters/`, `feed`, `state`, `ui` |
-| `scripts/helpers/fast-bridge` | runs tacit's upkeep tools with the provider's key: the one file here that handles a key |
+| `scripts/helpers/fast-bridge` | runs tacit's upkeep tools with the provider's key: with `tacit-setup.sh`, the two files here that handle a key |
+| `scripts/tacit-setup.sh` | sets up Tacit's services on a fresh Debian 13 server in the layout the defaults expect; system level only, nothing of the crate's or devbox's (`docs/tacit-setup.md`) |
 | `scripts/backup-swaps.sh` | snapshots a provider's swap records: the one piece of state a provider cannot lose |
 | `SECURITY.md` | the threat model and the numbered claims the reviews attack |
 | `audits/` | the review method, the scope, the prompts and one directory per past review |
@@ -104,7 +105,7 @@ For anyone changing this repo, human or agent.
 
 ### Documentation
 
-A change is not done until the documents describing what it changed are updated in the same change: `README.md`, the monitor's guide (`docs/fast-bridge.md`, `docs/btc-eth.md`, `docs/prover.md`), this file, `SECURITY.md`, `config.example.toml`. The README is the short version: what a monitor's page, setting or command does in detail goes in the monitor's guide under `docs/`. A change that touches none of them can say so.
+A change is not done until the documents describing what it changed are updated in the same change: `README.md`, the monitor's guide (`docs/fast-bridge.md`, `docs/btc-eth.md`, `docs/prover.md`), `docs/tacit-setup.md`, this file, `SECURITY.md`, `config.example.toml`. The README is the short version: what a monitor's page, setting or command does in detail goes in the monitor's guide under `docs/`. A change that touches none of them can say so.
 
 ## Commits
 
@@ -130,6 +131,7 @@ A change is not done until the documents describing what it changed are updated 
 - A command the Maintenance page prints is built only from values `wire.rs` held to hex, decimal or bech32. A new value in one gets the same check, and a test with shell characters in it.
 - What needs the key comes through the `Inventory` port, behind `status_cmd`, and the `SilentCheck` port, behind `normalize_cmd`: a child process holds the key, tacmon reads its output. The only argument tacmon ever adds to either is `--txid <64 hex>`, which keeps the tool a dry run. Nothing is flagged as a silent send by its shape on the chain: only on that tool's word. Never read `FB_LP_KEY` or the environment file in the crate.
 - tacit's upkeep tools exit silently when started through a symlinked path: the helper `cd`s to the real path first.
+- `scripts/tacit-setup.sh` stands alone: one file, `apt` and `systemd` only, copied to a server by itself. Every change it makes goes through its `change` function, which is what keeps `--check` and a second run honest: a step that writes outside it breaks both. It never puts a key in an argument, in output or in `/etc/tacit/setup.conf`. `.github/workflows/setup.yml` runs it twice in a clean container; never run it on a machine whose providers were set up another way (it refuses, by the mark on the first line of its units).
 - `[shared]` is for a setting more than one monitor has under the same name and that is empty by default: empty is how a monitor says it has none of its own. A setting with a default of its own (`boards`) cannot be shared that way.
 - `prover.pool_api` is the prover monitor's one outside read and is empty by default. What it sends is in claim 4: a new path, or anything of the operator's in a request, changes that claim.
 - `prover.unit_cmd` runs every `refresh.files_secs` through `common::local::run_once`, which bounds a run's output and time: use it for any command run to completion, and `follow` for one that is followed.

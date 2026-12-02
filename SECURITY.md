@@ -6,8 +6,8 @@ here is the reasoning, the checks and the review records, so the claims can be c
 ## Reporting a problem
 
 Open an issue on the repository. The tacmon binary holds no keys and changes nothing, so a problem in it is best fixed
-in the open. A problem in `scripts/helpers/fast-bridge`, which does handle the provider's key, may be worth reporting
-privately first. A pull request with a test that fails without the fix is better still.
+in the open. A problem in `scripts/helpers/fast-bridge` or `scripts/tacit-setup.sh`, which do handle a provider's key,
+may be worth reporting privately first. A pull request with a test that fails without the fix is better still.
 
 ## What tacmon is trusted with
 
@@ -25,6 +25,15 @@ It watches a service that holds funds. It never holds them itself.
 operator runs by hand. It reads `FB_LP_KEY` from the provider's environment file and gives it to tacit's own upkeep tools
 (`tools/lp-run.sh`) in their environment, never on a command line or to the terminal. Every one of those tools that
 sends is a dry run until it is run again with the token that dry run printed.
+
+`scripts/tacit-setup.sh` is the other script that handles a key, and is no part of the binary either: the operator
+runs it once, as root, to set a server up. It takes a provider's key typed without echo, or makes one with
+`openssl rand`, holds it to 64 hex digits, and writes it once: `FB_LP_KEY` into an env file only root reads, or
+`provider.key` readable by the service user only. It never reads a key back, never replaces one that is there, and
+puts none in an argument, in its output or in the answers it keeps (`/etc/tacit/setup.conf`). What it downloads it
+checks before use: Node.js against the release's own checksum file, the prover against the sha256 pinned in the Tacit
+checkout. The checkout itself is whatever `TACIT_REPO` serves at `TACIT_REF`, over HTTPS: the code a provider then
+runs with its key is Tacit's, taken on that trust.
 
 `status_cmd`, empty by default, is the one way tacmon gets what only the key can read: the TAC at the reverse address.
 tacmon starts the helper's read-only `status` as a child process and reads what it prints. The key is read and used in
@@ -93,7 +102,7 @@ These are what the review is told to break. Each names what holds it up.
 
 | # | Claim | Held up by |
 |---|---|---|
-| 1 | The binary reads, requests and stores no private key, and opens no file in a provider's data directory but its swap records; of its quotes (`btc-eth`) it reads the files' names and times only. In the prover's directory it opens `timing.json` and `ceremony/log` and no other path, so never the pool lease. Of the machine it opens `/proc/stat`, `/proc/meminfo`, `/proc/diskstats` and `/proc/net/dev`, and of `[host] disk` it asks only the filesystem's size. `scripts/helpers/fast-bridge` reads the provider's, and passes it only to the environment of the tacit tool it runs. | review; there is no code path in the crate that takes one |
+| 1 | The binary reads, requests and stores no private key, and opens no file in a provider's data directory but its swap records; of its quotes (`btc-eth`) it reads the files' names and times only. In the prover's directory it opens `timing.json` and `ceremony/log` and no other path, so never the pool lease. Of the machine it opens `/proc/stat`, `/proc/meminfo`, `/proc/diskstats` and `/proc/net/dev`, and of `[host] disk` it asks only the filesystem's size. `scripts/helpers/fast-bridge` reads the provider's, and passes it only to the environment of the tacit tool it runs. `scripts/tacit-setup.sh` writes a provider's key once, where the provider reads it, and never reads one back. | review; there is no code path in the crate that takes one |
 | 2 | Nothing is written to disk and no service is changed: every request is a read. The prover, whose paths also take a `POST` that changes it, is only ever sent a `GET`. | a test of what the prover is sent; review |
 | 3 | No `unsafe` in this crate. | `#![forbid(unsafe_code)]`, enforced by the compiler; `make audit-checks` |
 | 4 | The only outbound connections are to hosts in the config, through a proxy where `HTTP_PROXY`, `HTTPS_PROXY` or `ALL_PROXY` names one. A redirect is never followed and its body is never read as an answer. The explorer (each monitor's own `btc_explorer`) is sent the provider's main and reverse addresses and the ids of the Bitcoin transactions its 50 most recent swaps name, with, from `fast-bridge` only, the ids of transactions it listed at the main address itself when asked whether an output of one is spent, and nothing else; only an address that reads as one, or 64 hex digits, goes into its URL. The RPC is sent the pool account, for its balance (by either monitor, each to its own `eth_rpc`, and by `btc-eth` only an account that reads as an address), and where `pool_contract` is set the pool contract's address, one event's topic and a range of blocks: no leaf, swap id or hash of the provider's. `eth_explorer` is never connected to. The `prover` monitor connects to its `url`, with `GET /health`, `/mine`, `/helpdesk` and `/ceremony`, and where `pool_api` is set to that, with `GET /prover/pool`; it sends nothing of the operator's in any of them. A setting under `[shared]` is each monitor's own wherever its own is empty, so it sends what each enabled monitor would. `--demo` makes none. | tests; review |

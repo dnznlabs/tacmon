@@ -10,7 +10,7 @@
 #
 # Not listed, each with its reason:
 #   Cargo.lock        322 packages; cargo-deny reads it against RustSec, a model reading it adds nothing
-#   scripts/, mk/     development tooling, never part of the binary, except the one script below that handles a key
+#   scripts/, mk/     development tooling, never part of the binary, except the two scripts below that handle a key
 #   docs/             recordings
 
 SECURITY.md
@@ -81,3 +81,4 @@ src/shell/strip.rs
 src/shell/theme.rs
 src/shell/widgets.rs
 scripts/helpers/fast-bridge
+scripts/tacit-setup.sh

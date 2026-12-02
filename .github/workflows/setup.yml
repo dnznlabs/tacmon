@@ -1,0 +1,32 @@
+name: setup
+
+# scripts/tacit-setup.sh is run on servers that hold funds, so a change to it is run for real before it merges.
+on:
+  pull_request:
+    paths: [scripts/tacit-setup.sh, .github/workflows/setup.yml]
+  push:
+    branches: [main]
+    paths: [scripts/tacit-setup.sh, .github/workflows/setup.yml]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: setup-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  setup:
+    name: tacit-setup.sh on a clean Debian 13, twice
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - run: shellcheck scripts/tacit-setup.sh
+      # A container has no systemd: this covers everything up to the units being written, not their start.
+      # The second run is --check, which exits 1 if the first left anything to do.
+      - run: |
+          docker run --rm -v "$PWD/scripts:/setup:ro" debian:13 bash -ec '
+            bash /setup/tacit-setup.sh --yes
+            bash /setup/tacit-setup.sh --check
+          '

@@ -66,7 +66,8 @@ the prover's output, for instance `["tail", "-n", "2000", "-F", "/path/to/its.lo
 ### A prover run as a system unit
 
 A server that keeps every service under `/etc/systemd/system` can run the prover there too, as a unit with
-`User=` set and `TACIT_PROVER_DIR` naming where it keeps its files:
+`User=` set and `TACIT_PROVER_DIR` naming where it keeps its files ([`scripts/tacit-setup.sh`](tacit-setup.md) sets
+one up this way on a fresh Debian 13 server):
 
 ```ini
 [Service]

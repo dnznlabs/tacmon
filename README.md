@@ -138,7 +138,7 @@ Nothing leaves the machine that you did not configure. Every setting that asks a
 
 ## Security
 
-tacmon is read only: the binary never sees a key, signs nothing and writes nothing. The one script that handles a key, `scripts/helpers/fast-bridge`, is run by hand (and by tacmon only in its two read-only forms, where you configure them) and reviewed with the code. It is reviewed by its own developer, not by an outside firm, and the work is in the open so it can be checked:
+tacmon is read only: the binary never sees a key, signs nothing and writes nothing. Two scripts handle a key and are reviewed with the code: `scripts/helpers/fast-bridge`, run by hand (and by tacmon only in its two read-only forms, where you configure them), and `scripts/tacit-setup.sh`, which writes a provider's key once when it sets a server up. It is reviewed by its own developer, not by an outside firm, and the work is in the open so it can be checked:
 
 - [SECURITY.md](SECURITY.md) states the threat model and eleven claims, each with what holds it up.
 - `make audit-checks` holds the dependency tree to RustSec advisories, a licence list and crates.io only, and the crate to no `unsafe`.
@@ -153,6 +153,7 @@ tacmon is read only: the binary never sees a key, signs nothing and writes nothi
 | [The Fast Bridge Monitor](docs/fast-bridge.md) | What it reads and assumes, its pages and settings, transactions, Maintenance, running the provider as a service, and what of the Ethereum side can be shown |
 | [The BTC-ETH Monitor](docs/btc-eth.md) | What it reads and assumes, its units, pages and settings, and what it does not show yet |
 | [The Prover Monitor](docs/prover.md) | What it reads and assumes, its pages and settings, and what it does not show yet |
+| [Setting Up a Server](docs/tacit-setup.md) | `scripts/tacit-setup.sh`: Tacit's services on a fresh Debian 13 server, in the layout the defaults expect |
 | [Security](SECURITY.md) | What tacmon is trusted with, the threat model, and the claims the reviews attack |
 | [Audits](audits/README.md) | How the self-review works, its limits, and every past review |
 

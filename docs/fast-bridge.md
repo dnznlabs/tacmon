@@ -129,6 +129,9 @@ get a provider running from a terminal with its data beside the code. `tacmon`'s
 the provider kept running by systemd, with its data in `/var/lib`. This is that step. It is one way to do it, not
 the only one, and nothing here is part of Tacit.
 
+On a fresh Debian 13 server, [`scripts/tacit-setup.sh`](tacit-setup.md) does all of this, with the two providers
+and the prover under one service user. The steps below are the same thing by hand, for one provider on any machine.
+
 Follow Tacit's instructions first, up to a `config.json` and a key, and start it once by hand to see it work.
 
 ### 1. A user, a data directory, a key file, the config

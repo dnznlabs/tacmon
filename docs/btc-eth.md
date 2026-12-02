@@ -39,7 +39,8 @@ and then kept running as a systemd service.
 | its data directory, readable by you | `/var/lib/tacit-fastbridge-lp-btc` | `btc_eth.data_dir` |
 | the public board | `https://tacit-fast-board.onrender.com` | `btc_eth.boards` |
 
-A unit that fits the defaults:
+A unit that fits the defaults ([`scripts/tacit-setup.sh`](tacit-setup.md) writes it, and the rest of the layout, on
+a fresh Debian 13 server):
 
 ```ini
 [Service]
