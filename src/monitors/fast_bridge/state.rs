@@ -2,12 +2,14 @@
 
 use super::{
     advisor::{self, Advice},
+    balance,
     config::FastBridgeConfig,
     feed::Event,
     ledger::{self, Place, TxRow},
     model::*,
     upkeep::{self, Facts, Upkeep},
 };
+use crate::report::{ReportConfig, Section};
 use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use std::collections::{HashMap, HashSet, VecDeque};
 
@@ -107,6 +109,8 @@ pub struct State {
     pub stock: Option<ReverseStock>,
     pub stock_at: u64,
     pub stock_ok: bool,
+    /// The tool has been run, whether or not it gave an answer.
+    pub stock_asked: bool,
     pub shows_stock: bool,
     /// The latest transactions at each address as last read (`None` never read), and whether the last read answered.
     pub main_txs: Option<Vec<ChainTx>>,
@@ -191,6 +195,7 @@ impl State {
             stock: None,
             stock_at: 0,
             stock_ok: false,
+            stock_asked: false,
             shows_stock,
             main_txs: None,
             main_txs_ok: false,
@@ -302,6 +307,7 @@ impl State {
             }
             Event::Stock(st) => {
                 self.stock_ok = st.is_some();
+                self.stock_asked = true;
                 if st.is_some() {
                     self.stock = st;
                     self.stock_at = self.now;
@@ -645,6 +651,32 @@ impl State {
                 .unwrap_or_default(),
             hour_milli: self.outlook.map(|o| o.hour_milli),
             now: self.now,
+        })
+    }
+    /// What each account holds and should, for the balance report.
+    pub fn balances(&self, cfg: &ReportConfig) -> Section {
+        let up = self.upkeep();
+        let known = self.main_coins.is_some() && self.swaps_known();
+        let reads = [self.terms.is_some(), self.healthy.is_some(), self.reverse.is_some(), self.swaps_known(), !self.id.bitcoin_address.is_empty()];
+        let off = self.reverse == Some(ReverseSide::Off);
+        let coins = !self.explorer || (self.main_coins.is_some() && (self.reverse_coins.is_some() || off));
+        balance::section(&balance::Facts {
+            cfg,
+            terms: self.terms.as_ref(),
+            log_free: self.cap_seen.then(|| self.cap.held.saturating_sub(self.cap.promised)),
+            reverse: self.reverse.as_ref(),
+            main_tac: known.then(|| total(up.notes.iter().map(|n| n.tac))),
+            main_sats: self.main_coins.is_some().then(|| up.coins.iter().map(|c| u128::from(c.sats)).sum()),
+            reverse_sats: up.reverse_sats.map(u128::from),
+            reverse_tac: self.reverse_stock().map(|s| s.tac),
+            gas: self.eth.map(|e| (e * 1e8).round() as u128),
+            main_address: &self.id.bitcoin_address,
+            reverse_address: &self.reverse_address,
+            pool_account: &self.id.pool_account,
+            open: self.swaps_known().then(|| self.swaps.iter().filter(|s| !s.closed()).count()),
+            healthy: self.healthy == Some(true),
+            no_status: self.shows_stock && self.stock_asked && !self.stock_ok,
+            waiting: !reads.iter().all(|r| *r) || !coins || (self.shows_eth && self.eth.is_none()) || (self.shows_stock && !self.stock_asked),
         })
     }
     pub fn advice(&self) -> Option<Advice> {
@@ -1137,5 +1169,21 @@ mod tests {
         st.apply(Event::SilentRead(None));
 
         assert_eq!((back, failing, steps(&st, "gave no answer")), (1, 1, 0));
+    }
+
+    #[test]
+    fn the_report_stops_waiting_for_a_status_tool_that_failed_and_says_so() {
+        let mut st = State::new(&FastBridgeConfig::default(), false, false, true);
+        st.id.bitcoin_address = "bc1qmain".into();
+        st.apply(Event::Terms(Some(Terms { min: UNIT, max: 2 * UNIT, available: Some(2 * UNIT), ..Default::default() })));
+        st.apply(Event::Health(Some(Health { ok: true, error: String::new() })));
+        st.apply(Event::Reverse(Some(ReverseSide::Off)));
+        st.apply(Event::Swaps(Some(vec![])));
+        let before = st.balances(&ReportConfig::default());
+
+        st.apply(Event::Stock(None));
+
+        let after = st.balances(&ReportConfig::default());
+        assert_eq!((before.waiting, before.warnings.len(), after.waiting, after.warnings.len()), (true, 0, false, 1));
     }
 }

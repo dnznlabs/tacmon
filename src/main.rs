@@ -7,6 +7,7 @@ mod config;
 mod fmt;
 mod host;
 mod monitors;
+mod report;
 mod shell;
 
 use anyhow::{Result, anyhow};
@@ -40,9 +41,12 @@ struct Args {
     /// Draw one page once to stdout as plain text and exit: PAGE, MONITOR/PAGE (fast-bridge/demand) or "splash"
     #[arg(long, value_name = "PAGE")]
     snapshot: Option<String>,
-    /// With --snapshot: seconds to gather data before drawing
-    #[arg(long, default_value_t = 4)]
-    wait: u64,
+    /// What each provider account holds, how much to keep there and what to move where: as markdown to stdout, or into DIR as dated .md and .csv files
+    #[arg(long, value_name = "DIR", num_args = 0..=1, conflicts_with = "snapshot")]
+    balance_report: Option<Option<PathBuf>>,
+    /// Seconds to gather data: with --snapshot always this long (default 4), with --balance-report at most (default 200)
+    #[arg(long)]
+    wait: Option<u64>,
     /// With --snapshot: the size to draw at, as COLSxROWS
     #[arg(long, default_value = "140x40")]
     size: String,
@@ -61,6 +65,9 @@ async fn main() -> Result<ExitCode> {
         // not an error to trace: the first run of anyone who has not written a configuration yet ends here
         eprint!("{}", setup_help(read_from.as_deref(), Config::default_path().as_deref()));
         return Ok(ExitCode::from(2));
+    }
+    if let Some(dir) = &args.balance_report {
+        return balance_report(Shell::new(monitors, Theme::from_config(&cfg.theme), None)?, &args, &cfg, dir.as_deref()).await;
     }
     let host = match (cfg.theme.meter, args.demo) {
         (Meter::Off, _) => None,
@@ -85,11 +92,32 @@ async fn run(shell: &mut Shell, args: &Args, splash: bool) -> Result<()> {
                 return Ok(());
             }
             shell.show(target)?;
-            println!("{}", shell.snapshot(Duration::from_secs(args.wait), w, h).await?);
+            println!("{}", shell.snapshot(Duration::from_secs(args.wait.unwrap_or(4)), w, h).await?);
             Ok(())
         }
         None => shell.run(splash && !args.no_splash).await,
     }
+}
+
+/// Long enough for `status_cmd`, which may take three minutes.
+const REPORT_WAIT: u64 = 200;
+
+async fn balance_report(mut shell: Shell, args: &Args, cfg: &Config, dir: Option<&Path>) -> Result<ExitCode> {
+    let sections = shell.balances(Duration::from_secs(args.wait.unwrap_or(REPORT_WAIT)), &cfg.report).await;
+    if sections.is_empty() {
+        return Err(anyhow!("no enabled monitor watches a provider that holds money: turn on fast_bridge or btc_eth"));
+    }
+    let now = fmt::now();
+    let text = report::markdown(&sections, &cfg.report, now, args.demo);
+    match dir {
+        None => print!("{text}"),
+        Some(dir) => {
+            for path in report::save(dir, now, &text, &report::csv(&sections, now))? {
+                println!("{}", path.display());
+            }
+        }
+    }
+    Ok(ExitCode::SUCCESS)
 }
 
 /// The widest line of `setup_help`, so it reads whole in a terminal of 80 columns.

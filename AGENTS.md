@@ -30,6 +30,7 @@ For anyone changing this repo, human or agent.
 | `src/config.rs` | the TOML file: `[theme]`, `[host]` plus one section per monitor |
 | `src/host/` | the machine tacmon runs on: the `Host` port, `Meters` (rates and history from its samples), the `/proc` adapter and the fixed one `--demo` uses |
 | `src/fmt.rs` | formatting every monitor shares |
+| `src/report.rs` | the balance report: what a monitor's section is, and how it is written as markdown and CSV |
 | `src/shell/` | the terminal, the event loop, the shared keys, the frame around a monitor |
 | `src/shell/monitor.rs` | the `Monitor` trait: the port every monitor implements |
 | `src/shell/strip.rs` | the line under every header: the machine's CPU, memory, disk and network, as a bar or a sparkline (`[theme] meter`) |
@@ -46,6 +47,7 @@ For anyone changing this repo, human or agent.
 | `src/monitors/fast_bridge/advisor.rs` | fee and size arithmetic, pure |
 | `src/monitors/fast_bridge/ledger.rs` | the Bitcoin transactions of the swaps and the addresses as rows, and which are stuck, pure |
 | `src/monitors/fast_bridge/upkeep.rs` | what keeping the provider stocked takes now, and the commands for it, pure |
+| `src/monitors/{fast_bridge,btc_eth}/balance.rs` | what each account should hold and what to move where, for the balance report, pure |
 | `src/monitors/fast_bridge/ui.rs` | the header, the Overview page built from the same groups, and one function per page |
 | `src/monitors/prover/` | the prover monitor, in the same shape less what only a provider has: `model`, `ports`, `adapters/`, `feed`, `state`, `ui` |
 | `scripts/helpers/fast-bridge` | runs tacit's upkeep tools with the provider's key: the one file here that handles a key |
@@ -59,6 +61,7 @@ For anyone changing this repo, human or agent.
 - `make build`, `make test`, `make fmt`, `make lint`, `make run`, `make demo`
 - `make demo-video` records `docs/demo/demo.gif` and `demo.mp4`: `scripts/record-demo.py` drives `tacmon --demo` in a pseudo-terminal, `agg` renders the GIF and `ffmpeg` converts it. Re-record after a change to a page or the start screen.
 - `target/release/tacmon --snapshot [monitor/]<page>` draws one page to stdout as plain text: the way to check a page without a terminal. Add `--demo` for fixed data. `--snapshot splash` prints the start screen.
+- `tacmon --balance-report [DIR]` (`make balance-report DEST=…`) prints what to keep in each provider account and what to move, or writes it as `.md` and `.csv`. Add `--demo` for fixed data.
 - `tacmon --print-config > config.example.toml` after changing a default.
 - `make audit-checks` runs the security checks with one right answer; `make audit` adds the adversarial reviews and writes `audits/<date>/AUDIT.md`.
 
@@ -87,6 +90,7 @@ For anyone changing this repo, human or agent.
 - **The board carries every pair.** An ad or a want is this provider's market only when its asset is the one `/info` names; `State::sift` keeps those and counts the rest.
 - **TAC amounts come from swap records, never from the chain.** An explorer sees sats; a row no swap names shows sats and says a note may ride on it.
 - **What an explorer is asked is bounded and said.** Two addresses, the transactions of `ledger::MAX_SWAPS` swaps, `chain::MAX_LOOKUPS` by id a round, none again once `ledger::SETTLED` deep, and whether a note sent away from the main address is spent for `feed::MAX_AWAY` transactions a round, taking turns, none again once it is. The Ethereum RPC is asked for the pool's lock log over at most `pool::POOL_LOOKBACK` blocks, by contract and topic only: whose a lock is gets decided here, from the swap record's leaf, and never by a filter sent to the node. A new kind of request is a change to claim 4 in `SECURITY.md`.
+- **The balance report moves nothing on a figure it does not have.** An unread balance is `None` and `NOT READ`, a lower bound says "at least", and no text from outside goes into a report. Its ranges come from the provider's own terms and `[report]`; a fixed figure is a named constant with where it comes from, and is in `docs/balance-report.md`.
 - **Amounts from outside never wrap or truncate.** Sum with `model::total`, multiply through `model::fee_on`, narrow with `try_from`.
 - Amounts are TAC base units (8 decimal places) in `u128`; format them with `model::tac`.
 - Nothing leaves the machine that the operator did not configure.
@@ -104,7 +108,7 @@ For anyone changing this repo, human or agent.
 
 ### Documentation
 
-A change is not done until the documents describing what it changed are updated in the same change: `README.md`, the monitor's guide (`docs/fast-bridge.md`, `docs/btc-eth.md`, `docs/prover.md`), this file, `SECURITY.md`, `config.example.toml`. The README is the short version: what a monitor's page, setting or command does in detail goes in the monitor's guide under `docs/`. A change that touches none of them can say so.
+A change is not done until the documents describing what it changed are updated in the same change: `README.md`, the monitor's guide (`docs/fast-bridge.md`, `docs/btc-eth.md`, `docs/prover.md`), `docs/balance-report.md`, this file, `SECURITY.md`, `config.example.toml`. The README is the short version: what a monitor's page, setting or command does in detail goes in the monitor's guide under `docs/`. A change that touches none of them can say so.
 
 ## Commits
 

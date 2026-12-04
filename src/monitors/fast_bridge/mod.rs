@@ -5,6 +5,7 @@
 
 pub mod adapters;
 mod advisor;
+mod balance;
 mod config;
 mod feed;
 mod ledger;
@@ -18,6 +19,7 @@ pub use config::FastBridgeConfig;
 
 use crate::{
     fmt::now,
+    report::{ReportConfig, Section},
     shell::{
         monitor::{Monitor, Wake},
         theme::Theme,
@@ -84,6 +86,9 @@ impl Monitor for FastBridge {
     }
     fn draw_page(&self, f: &mut Frame, area: Rect, page: usize, th: &Theme) {
         ui::page(f, area, Page::ALL[page], &self.state, th);
+    }
+    fn balances(&self, cfg: &ReportConfig) -> Option<Section> {
+        Some(self.state.balances(cfg))
     }
     fn take_copy(&mut self) -> Option<String> {
         self.state.copy.take()

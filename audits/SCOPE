@@ -28,6 +28,7 @@ src/monitors/btc_eth/adapters/memory.rs
 src/monitors/btc_eth/adapters/mod.rs
 src/monitors/btc_eth/adapters/wire.rs
 src/monitors/btc_eth/advisor.rs
+src/monitors/btc_eth/balance.rs
 src/monitors/btc_eth/config.rs
 src/monitors/btc_eth/feed.rs
 src/monitors/btc_eth/ledger.rs
@@ -52,6 +53,7 @@ src/monitors/fast_bridge/adapters/memory.rs
 src/monitors/fast_bridge/adapters/mod.rs
 src/monitors/fast_bridge/adapters/wire.rs
 src/monitors/fast_bridge/advisor.rs
+src/monitors/fast_bridge/balance.rs
 src/monitors/fast_bridge/config.rs
 src/monitors/fast_bridge/feed.rs
 src/monitors/fast_bridge/ledger.rs
@@ -74,6 +76,7 @@ src/monitors/prover/model.rs
 src/monitors/prover/ports.rs
 src/monitors/prover/state.rs
 src/monitors/prover/ui.rs
+src/report.rs
 src/shell/mod.rs
 src/shell/monitor.rs
 src/shell/splash.rs

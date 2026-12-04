@@ -18,6 +18,10 @@ pool_contract = ""
 eth_explorer = ""
 btc_explorer = ""
 
+[report]
+min_swaps = 1
+max_swaps = 4
+
 [fast_bridge]
 enabled = false
 lp_url = "http://127.0.0.1:8787"
@@ -85,6 +89,7 @@ eth_explorer = ""
 btc_explorer = ""
 pool_account = ""
 reverse_address = ""
+reverse_listed = false
 fee_ladder_bps = [
     5,
     10,

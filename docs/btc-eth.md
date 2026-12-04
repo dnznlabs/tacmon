@@ -222,6 +222,7 @@ provider, the board or a chain is put in a command.
 | `tx_stuck_secs` | `1800` | how long a transaction may wait unconfirmed before it is marked as stuck |
 | `reverse_address` | empty | the reverse side's Bitcoin address, for before that side is on: the Maintenance page then names it as the address to fund. Only a tool with the key can derive it (Tacit's setup prints it); once the side is on, the log names it and this is not needed. With `btc_explorer` set, it is sent to that explorer like the main address |
 | `pool_account` | empty | the account to ask about, when it should not be learned from the log's start line |
+| `reverse_listed` | `false` | whether the Tacit site offers this provider's ETH→BTC side, which it does only for providers it names. The [balance report](balance-report.md) then keeps the sats at the reverse address as stock |
 | `deadline_warn_secs` | `3600` | a swap's deadline turns red when it is closer than this |
 | `refresh.*` | 5 s, 20 s, 5 s, 60 s, 120 s | how often the API, the board, the records, the RPC and the explorer are read. The explorer is never asked more often than every 30 s |
 

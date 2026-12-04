@@ -9,6 +9,7 @@ pub mod widgets;
 
 use crate::fmt::now;
 use crate::host::{Host, Meters};
+use crate::report::{ReportConfig, Section};
 use anyhow::{Result, anyhow};
 use monitor::{Monitor, Wake};
 use ratatui::{
@@ -135,6 +136,23 @@ impl Shell {
         let mut term = Terminal::new(TestBackend::new(width, height))?;
         term.draw(|f| self.draw(f))?;
         Ok(text_of(term.backend().buffer()))
+    }
+
+    /// Every monitor's balances, once each source that is set up has answered, or after `wait` with what there is.
+    pub async fn balances(&mut self, wait: Duration, cfg: &ReportConfig) -> Vec<Section> {
+        // capped: an instant an absurd wait away cannot be represented
+        let until = tokio::time::Instant::now() + wait.min(Duration::from_secs(3600));
+        loop {
+            self.refresh();
+            let sections: Vec<Section> = self.monitors.iter().filter_map(|m| m.balances(cfg)).collect();
+            if !sections.iter().any(|s| s.waiting) {
+                return sections;
+            }
+            tokio::select! {
+                msg = self.rx.recv() => if msg.is_none() { return sections },
+                () = tokio::time::sleep_until(until) => return sections,
+            }
+        }
     }
 
     /// The start screen as plain text, fully drawn: what `--snapshot splash` prints.

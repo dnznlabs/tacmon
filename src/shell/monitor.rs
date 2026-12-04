@@ -2,6 +2,7 @@
 //! a header area, a page area and the keys it does not use itself.
 
 use super::{Msg, theme::Theme};
+use crate::report::{ReportConfig, Section};
 use ratatui::{Frame, crossterm::event::KeyEvent, layout::Rect};
 use std::sync::{
     Arc,
@@ -52,6 +53,10 @@ pub trait Monitor {
     fn draw_page(&self, f: &mut Frame, area: Rect, page: usize, th: &Theme);
     /// The page's own keys, for the footer.
     fn hints(&self, page: usize) -> &'static str;
+    /// What its accounts hold and should, for the balance report. `None`: it watches nothing that holds money.
+    fn balances(&self, _cfg: &ReportConfig) -> Option<Section> {
+        None
+    }
     /// Text a key asked to put on the clipboard, taken once. The shell sends it to the terminal's clipboard.
     fn take_copy(&mut self) -> Option<String> {
         None

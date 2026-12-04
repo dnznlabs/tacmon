@@ -98,6 +98,7 @@ There are no packaged releases yet. Build it with a Rust toolchain: `make build`
 tacmon                        # Watch the services on this machine: the monitors your configuration turns on
 tacmon --demo                 # Made-up data: nothing is read from this machine or the network
 tacmon --snapshot swaps       # One page as plain text, for scripts and bug reports: PAGE or MONITOR/PAGE
+tacmon --balance-report       # What to keep in each provider account, and what to move where (add DIR for .md and .csv files)
 tacmon --no-splash             # Skip the animated start screen
 tacmon --print-config         # The effective configuration, as TOML
 ```
@@ -153,6 +154,7 @@ tacmon is read only: the binary never sees a key, signs nothing and writes nothi
 | [The Fast Bridge Monitor](docs/fast-bridge.md) | What it reads and assumes, its pages and settings, transactions, Maintenance, running the provider as a service, and what of the Ethereum side can be shown |
 | [The BTC-ETH Monitor](docs/btc-eth.md) | What it reads and assumes, its units, pages and settings, and what it does not show yet |
 | [The Prover Monitor](docs/prover.md) | What it reads and assumes, its pages and settings, and what it does not show yet |
+| [The Balance Report](docs/balance-report.md) | How much to keep in each account, how that is worked out, and the CSV's columns |
 | [Security](SECURITY.md) | What tacmon is trusted with, the threat model, and the claims the reviews attack |
 | [Audits](audits/README.md) | How the self-review works, its limits, and every past review |
 
@@ -169,6 +171,7 @@ make run            # Run tacmon against the services on this machine
 make demo           # Run tacmon on made-up data
 make demo-video     # Record docs/demo/ (GIF and MP4) from the demo
 make backup DEST=…  # Snapshot the provider's swap records to another disk (scripts/backup-swaps.sh)
+make balance-report # What to keep in each account and what to move; DEST=<dir> writes .md and .csv there
 make audit-checks   # Security checks: advisories, licences, sources, unsafe, clippy, tests
 make audit          # The checks, then adversarial reviews, reconciled into audits/<date>/AUDIT.md
 make help           # List every command
