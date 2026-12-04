@@ -9,7 +9,7 @@ use super::{
     model::*,
     upkeep::{self, Facts, Upkeep},
 };
-use crate::report::{ReportConfig, Section};
+use crate::report::{ReportConfig, Section, unanswered};
 use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use std::collections::{HashMap, HashSet, VecDeque};
 
@@ -657,10 +657,11 @@ impl State {
     pub fn balances(&self, cfg: &ReportConfig) -> Section {
         let up = self.upkeep();
         let known = self.main_coins.is_some() && self.swaps_known();
-        let reads = [self.terms.is_some(), self.healthy.is_some(), self.reverse.is_some(), self.swaps_known(), !self.id.bitcoin_address.is_empty()];
-        let off = self.reverse == Some(ReverseSide::Off);
-        let coins = !self.explorer || (self.main_coins.is_some() && (self.reverse_coins.is_some() || off));
-        balance::section(&balance::Facts {
+        let answers = self.terms.is_some() && self.healthy.is_some() && self.reverse.is_some();
+        let named = !self.id.bitcoin_address.is_empty();
+        let on = matches!(self.reverse, Some(ReverseSide::On { .. }));
+        let coins = !self.explorer || (self.main_coins.is_some() && (self.reverse_coins.is_some() || !on));
+        balance::section(balance::Facts {
             cfg,
             terms: self.terms.as_ref(),
             log_free: self.cap_seen.then(|| self.cap.held.saturating_sub(self.cap.promised)),
@@ -676,7 +677,15 @@ impl State {
             open: self.swaps_known().then(|| self.swaps.iter().filter(|s| !s.closed()).count()),
             healthy: self.healthy == Some(true),
             no_status: self.shows_stock && self.stock_asked && !self.stock_ok,
-            waiting: !reads.iter().all(|r| *r) || !coins || (self.shows_eth && self.eth.is_none()) || (self.shows_stock && !self.stock_asked),
+            // the explorer and the RPC are asked about what the log names: until it has, it is the log that is waited for
+            waiting: unanswered(&[
+                (answers, "the provider (lp_url)"),
+                (named, "its start line in the log (log_cmd)"),
+                (self.swaps_known(), "its swap records (data_dir)"),
+                (coins || !named, "the Bitcoin explorer (btc_explorer)"),
+                (!self.shows_eth || self.eth.is_some() || !named, "the Ethereum RPC (eth_rpc)"),
+                (!self.shows_stock || self.stock_asked, "the status tool (status_cmd)"),
+            ]),
         })
     }
     pub fn advice(&self) -> Option<Advice> {
@@ -1184,6 +1193,6 @@ mod tests {
         st.apply(Event::Stock(None));
 
         let after = st.balances(&ReportConfig::default());
-        assert_eq!((before.waiting, before.warnings.len(), after.waiting, after.warnings.len()), (true, 0, false, 1));
+        assert_eq!((before.waiting, before.warnings.len(), after.waiting, after.warnings.len()), (vec!["the status tool (status_cmd)"], 0, vec![], 1));
     }
 }

@@ -9,7 +9,7 @@ use super::{
     model::*,
     upkeep::{self, Held, Place},
 };
-use crate::report::{ReportConfig, Section};
+use crate::report::{ReportConfig, Section, unanswered};
 use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use std::collections::{HashMap, HashSet, VecDeque};
 
@@ -427,9 +427,10 @@ impl State {
         let promised = if self.cap_seen { self.cap.promised } else { 0 };
         // the books are counted every few minutes, the log's capacity line only when something changes
         let booked = self.books.as_ref().and_then(|b| b.stock.as_ref()).map(|s| s.eth.saturating_sub(promised));
-        let reads = [self.terms.is_some(), self.healthy.is_some(), self.reverse.is_some(), self.swaps_known(), !self.id.bitcoin_address.is_empty()];
-        let coins = !self.explorer || (self.main_coins.is_some() && (self.reverse_coins.is_some() || self.reverse == Some(ReverseSide::Off)));
-        balance::section(&balance::Facts {
+        let answers = self.terms.is_some() && self.healthy.is_some() && self.reverse.is_some();
+        let named = !self.id.bitcoin_address.is_empty();
+        let coins = !self.explorer || (self.main_coins.is_some() && (self.reverse_coins.is_some() || !matches!(self.reverse, Some(ReverseSide::On { .. }))));
+        balance::section(balance::Facts {
             cfg,
             listed,
             terms: self.terms.as_ref(),
@@ -447,7 +448,14 @@ impl State {
             pool_account: &self.id.pool_account,
             open: self.swaps_known().then(|| self.swaps.iter().filter(|s| !s.closed()).count()),
             healthy: self.healthy == Some(true),
-            waiting: !reads.iter().all(|r| *r) || !coins || (self.shows_eth && self.eth.is_none()),
+            // the explorer and the RPC are asked about what the log names: until it has, it is the log that is waited for
+            waiting: unanswered(&[
+                (answers, "the provider (lp_url)"),
+                (named, "its start line in the log (log_cmd)"),
+                (self.swaps_known(), "its swap records (data_dir)"),
+                (coins || !named, "the Bitcoin explorer (btc_explorer)"),
+                (!self.shows_eth || self.eth.is_some() || !named, "the Ethereum RPC (eth_rpc)"),
+            ]),
         })
     }
 

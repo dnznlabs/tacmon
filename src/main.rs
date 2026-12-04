@@ -60,13 +60,18 @@ async fn main() -> Result<ExitCode> {
         print!("{}", toml::to_string_pretty(&cfg)?);
         return Ok(ExitCode::SUCCESS);
     }
-    let monitors = monitors::create_monitors(&cfg, args.demo);
+    let mut monitors = monitors::create_monitors(&cfg, args.demo);
     if monitors.is_empty() {
         // not an error to trace: the first run of anyone who has not written a configuration yet ends here
         eprint!("{}", setup_help(read_from.as_deref(), Config::default_path().as_deref()));
         return Ok(ExitCode::from(2));
     }
     if let Some(dir) = &args.balance_report {
+        // before the shell starts them: a monitor with nothing to report is not to read anything for one
+        monitors.retain(|m| m.balances(&cfg.report).is_some());
+        if monitors.is_empty() {
+            return Err(anyhow!("no enabled monitor watches a provider that holds money: turn on fast_bridge or btc_eth"));
+        }
         return balance_report(Shell::new(monitors, Theme::from_config(&cfg.theme), None)?, &args, &cfg, dir.as_deref()).await;
     }
     let host = match (cfg.theme.meter, args.demo) {
@@ -104,9 +109,6 @@ const REPORT_WAIT: u64 = 200;
 
 async fn balance_report(mut shell: Shell, args: &Args, cfg: &Config, dir: Option<&Path>) -> Result<ExitCode> {
     let sections = shell.balances(Duration::from_secs(args.wait.unwrap_or(REPORT_WAIT)), &cfg.report).await;
-    if sections.is_empty() {
-        return Err(anyhow!("no enabled monitor watches a provider that holds money: turn on fast_bridge or btc_eth"));
-    }
     let now = fmt::now();
     let text = report::markdown(&sections, &cfg.report, now, args.demo);
     match dir {

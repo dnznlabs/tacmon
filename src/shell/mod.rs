@@ -9,7 +9,7 @@ pub mod widgets;
 
 use crate::fmt::now;
 use crate::host::{Host, Meters};
-use crate::report::{ReportConfig, Section};
+use crate::report::{ReportConfig, Section, held_up};
 use anyhow::{Result, anyhow};
 use monitor::{Monitor, Wake};
 use ratatui::{
@@ -55,6 +55,9 @@ pub struct Shell {
     host: Option<Box<dyn Host>>,
     meters: Meters,
 }
+
+/// How long the balance report gathers before it says what it is waiting for.
+const QUIET: Duration = Duration::from_secs(5);
 
 /// The most sent to the clipboard at once. Terminals cap OSC 52 near here; the commands copied are a few hundred bytes.
 const MAX_COPY: usize = 8 << 10;
@@ -139,18 +142,25 @@ impl Shell {
     }
 
     /// Every monitor's balances, once each source that is set up has answered, or after `wait` with what there is.
+    /// Where that takes a while, stderr is told once what it is waiting for.
     pub async fn balances(&mut self, wait: Duration, cfg: &ReportConfig) -> Vec<Section> {
         // capped: an instant an absurd wait away cannot be represented
         let until = tokio::time::Instant::now() + wait.min(Duration::from_secs(3600));
+        let quiet = tokio::time::Instant::now() + QUIET;
+        let mut said = false;
         loop {
             self.refresh();
             let sections: Vec<Section> = self.monitors.iter().filter_map(|m| m.balances(cfg)).collect();
-            if !sections.iter().any(|s| s.waiting) {
+            if !sections.iter().any(|s| !s.waiting.is_empty()) {
                 return sections;
             }
             tokio::select! {
                 msg = self.rx.recv() => if msg.is_none() { return sections },
                 () = tokio::time::sleep_until(until) => return sections,
+                () = tokio::time::sleep_until(quiet), if !said => {
+                    said = true;
+                    eprintln!("{}", held_up(&sections, until.saturating_duration_since(quiet).as_secs()));
+                }
             }
         }
     }

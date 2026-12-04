@@ -10,11 +10,12 @@ make balance-report DEST=~/tacit-reports # the same, from a checkout
 ```
 
 It covers each provider monitor that is on (`fast_bridge`, `btc_eth`). It moves nothing and needs no key. It is done as
-soon as every source you have set up has answered, usually in seconds and within 200 at most (`--wait`).
+soon as every source you have set up has answered, usually in seconds and within 200 at most (`--wait`). After five
+seconds it says on stderr what it is still waiting for.
 
 ## Reading It
 
-**Do this now** is the whole job, most pressing first for each provider. **Spare money** is what is over what the
+**Do this now** is the whole job, for each provider what goes into an account that is too low first. **Spare money** is what is over what the
 provider needs: take it out or leave it. Then each provider has a table with a line for each account and asset:
 
 | Status | |
@@ -23,6 +24,7 @@ provider needs: take it out or leave it. Then each provider has a table with a l
 | `TOO LOW` | the provider turns users away, or will soon |
 | `TOO HIGH` | money sitting where it earns nothing |
 | `NOT READ` | no figure, and what to set to have one. Never taken as zero, and nothing is moved on it |
+| `NO RANGE` | the balance was read, but not the provider's terms or price, which say how much to keep. Nothing is moved on it either |
 
 "At least" marks a figure that is only bounded from below: the TAC at Main Bitcoin takes the key to count, so it is
 what the records of finished swaps show is still there, and a provider never says it can take more than its largest swap.
@@ -71,7 +73,8 @@ side's largest swap.
 | `eth_rpc` | the ETH at the Ethereum account (`btc-eth` can say it itself) |
 | `fast_bridge.status_cmd` | the exact TAC at Reverse Bitcoin. Without it, what the provider says it can sell |
 
-What each sends out is in [SECURITY.md](../SECURITY.md): the report asks nothing the monitors do not.
+What each sends out is in [SECURITY.md](../SECURITY.md): the report asks nothing the provider monitors do
+not, and starts no other monitor.
 
 ## The CSV
 
@@ -87,4 +90,4 @@ A row for each account and asset. Amounts are bare numbers in the row's `asset`;
 | `move_out`, `spare`, `add` | what is to leave for another account, what is spare, and what is to arrive |
 | `what_to_do` | the same in words |
 
-The files are readable by you only, and a run never writes over an earlier one. They say what you hold: keep them private.
+The files are readable by you only, as is the directory where the run makes it, and a run never writes over an earlier one. They say what you hold: keep them private.

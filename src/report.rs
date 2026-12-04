@@ -11,7 +11,7 @@ use serde::{Deserialize, Serialize};
 use std::{
     fmt::Write as _,
     io::Write as _,
-    os::unix::fs::OpenOptionsExt,
+    os::unix::fs::{DirBuilderExt, OpenOptionsExt},
     path::{Path, PathBuf},
 };
 
@@ -112,6 +112,8 @@ pub struct Bucket {
     pub missing: &'static str,
     /// The least and the most to keep. `None` while what it is worked out from is not read.
     pub keep: Option<(u128, u128)>,
+    /// Said when `keep` is `None` beside a balance that was read: whose answer the range waits for.
+    pub no_range: &'static str,
     /// Said when nothing is to be moved. Empty: "Leave it."
     pub idle: &'static str,
 }
@@ -122,6 +124,8 @@ pub enum Status {
     Low,
     High,
     NotRead,
+    /// The balance was read; what it should be was not.
+    NoRange,
 }
 
 impl Bucket {
@@ -130,7 +134,8 @@ impl Bucket {
             (Some(h), Some((min, _))) if h.amount < min => Status::Low,
             (Some(h), Some((_, max))) if h.amount > max => Status::High,
             (Some(_), Some(_)) => Status::Ok,
-            _ => Status::NotRead,
+            (Some(_), None) => Status::NoRange,
+            (None, _) => Status::NotRead,
         }
     }
 }
@@ -142,6 +147,7 @@ impl Status {
             Status::Low => "TOO LOW",
             Status::High => "TOO HIGH",
             Status::NotRead => "NOT READ",
+            Status::NoRange => "NO RANGE",
         }
     }
 }
@@ -172,7 +178,7 @@ pub struct Section {
     /// How money goes round in this provider.
     pub flow: &'static str,
     pub buckets: Vec<Bucket>,
-    /// Most pressing first.
+    /// In the order they were worked out. The report lists those into an account that is too low first.
     pub moves: Vec<Move>,
     /// Swaps under way. `None`: the records could not be read.
     pub open: Option<usize>,
@@ -180,8 +186,8 @@ pub struct Section {
     pub healthy: bool,
     /// What could not be read though it is set up, and what that leaves in doubt.
     pub warnings: Vec<&'static str>,
-    /// A source that is set up has not answered yet: worth waiting for.
-    pub waiting: bool,
+    /// The sources that are set up and have not answered yet: worth waiting for.
+    pub waiting: Vec<&'static str>,
 }
 
 /// "bc1q8w…800h". Anything that does not read as an address is not repeated.
@@ -191,6 +197,17 @@ fn clip(address: &str) -> String {
         a if a.chars().all(|c| c.is_ascii_alphanumeric()) => short(a, 6, 4),
         _ => "address not readable".into(),
     }
+}
+
+/// The names of the sources that have not answered, of each with whether it has.
+pub fn unanswered(sources: &[(bool, &'static str)]) -> Vec<&'static str> {
+    sources.iter().filter(|(answered, _)| !answered).map(|(_, name)| *name).collect()
+}
+
+/// What the report is held up by, for the operator to see while it is. `left` is how much longer at most, in seconds.
+pub fn held_up(sections: &[Section], left: u64) -> String {
+    let who: Vec<String> = sections.iter().filter(|s| !s.waiting.is_empty()).map(|s| format!("{}: {}", s.id, s.waiting.join(", "))).collect();
+    format!("tacmon: waiting for {}. After {left} s more the report is made without.", who.join("; "))
 }
 
 impl Section {
@@ -204,6 +221,9 @@ impl Section {
     fn pressing(m: &Move) -> bool {
         m.to != End::Operator
     }
+    fn fills_low(&self, m: &Move) -> bool {
+        matches!(m.to, End::Bucket(i) if self.buckets.get(i).is_some_and(|b| b.status() == Status::Low))
+    }
     fn instruction(&self, m: &Move) -> String {
         let amount = m.unit.show(m.amount);
         let becomes = m.becomes.map_or_else(String::new, |(v, u)| format!(", as about {}", u.show(v)));
@@ -216,7 +236,11 @@ impl Section {
     /// What to do about one bucket, whole: what stays, what goes and where, what comes.
     fn action(&self, i: usize) -> String {
         let b = &self.buckets[i];
-        let (Some(now), Some(_)) = (b.now, b.keep) else { return format!("Cannot say. {}", b.missing) };
+        let now = match (b.now, b.keep) {
+            (Some(now), Some(_)) => now,
+            (Some(_), None) => return format!("Cannot say. {}", b.no_range),
+            (None, _) => return format!("Cannot say. {}", b.missing),
+        };
         let out: Vec<&Move> = self.moves.iter().filter(|m| m.from == End::Bucket(i)).collect();
         let gone = out.iter().fold(0u128, |t, m| t.saturating_add(m.amount));
         let mut said = Vec::new();
@@ -253,7 +277,14 @@ impl Section {
 /// The report as markdown.
 pub fn markdown(sections: &[Section], cfg: &ReportConfig, now: u64, demo: bool) -> String {
     let mut o = format!("# Balance report{}\n\n{}\n\n## Do this now\n\n", if demo { " (made-up data)" } else { "" }, utc(now));
-    let all = || sections.iter().flat_map(|s| s.moves.iter().map(move |m| (s, m)));
+    let all = || {
+        sections.iter().flat_map(|s| {
+            let mut moves: Vec<&Move> = s.moves.iter().collect();
+            // a stable sort: two moves into one account keep their order, which what they say relies on
+            moves.sort_by_key(|m| !s.fills_low(m));
+            moves.into_iter().map(move |m| (s, m))
+        })
+    };
     let list = |o: &mut String, pressing: bool| {
         let mut n = 0;
         for (s, m) in all().filter(|(_, m)| Section::pressing(m) == pressing) {
@@ -267,10 +298,10 @@ pub fn markdown(sections: &[Section], cfg: &ReportConfig, now: u64, demo: bool) 
             let _ = write!(o, "> **{}: {c}**\n\n", s.title);
         }
     }
-    let unread = sections.iter().flat_map(|s| &s.buckets).any(|b| b.status() == Status::NotRead);
+    let unread = sections.iter().flat_map(|s| &s.buckets).any(|b| matches!(b.status(), Status::NotRead | Status::NoRange));
     if list(&mut o, true) == 0 {
         o.push_str(if unread {
-            "Nothing, by what could be read. Some balances could not be: see NOT READ below.\n"
+            "Nothing, by what could be read. Some figures could not be: see NOT READ and NO RANGE below.\n"
         } else {
             "Nothing. Every account holds what it should.\n"
         });
@@ -342,9 +373,9 @@ pub fn csv(sections: &[Section], now: u64) -> String {
     o
 }
 
-/// Writes both into `dir`, named by the time, readable by this user only. A file that is there is never written over.
+/// Writes both into `dir`, named by the time, readable by this user only, as is a directory made for them. A file that is there is never written over.
 pub fn save(dir: &Path, now: u64, markdown: &str, csv: &str) -> Result<[PathBuf; 2]> {
-    std::fs::create_dir_all(dir).with_context(|| format!("making {}", dir.display()))?;
+    std::fs::DirBuilder::new().recursive(true).mode(0o700).create(dir).with_context(|| format!("making {}", dir.display()))?;
     let stamp: String = utc(now).chars().filter(|c| c.is_ascii_alphanumeric()).collect();
     let put = |ext: &str, text: &str| -> Result<PathBuf> {
         let path = dir.join(format!("balance-report-{stamp}.{ext}"));
@@ -368,6 +399,7 @@ mod tests {
             now: now.map(Held::exactly),
             missing: "Set the explorer.",
             keep: Some(keep),
+            no_range: "See that it answers.",
             idle: "",
         }
     }
@@ -386,7 +418,7 @@ mod tests {
             open: Some(0),
             healthy: true,
             warnings: vec![],
-            waiting: false,
+            waiting: vec![],
         }
     }
 
@@ -410,6 +442,36 @@ mod tests {
 
         assert!(md.contains("Nothing, by what could be read.") && md.contains("| not read | 1 to 2 sats | NOT READ | Cannot say. Set the explorer. |"), "{md}");
         assert!(table.contains(",NOT READ,,,1,2,"), "{table}");
+    }
+
+    #[test]
+    fn a_balance_that_was_read_without_its_range_is_not_called_unread_and_names_what_the_range_waits_for() {
+        let s = Section { moves: vec![], buckets: vec![Bucket { keep: None, ..bucket("Till", "", Some(5), (0, 0)) }], ..section() };
+
+        let (md, table) = (markdown(std::slice::from_ref(&s), &ReportConfig::default(), 0, false), csv(&[s], 0));
+
+        assert!(md.contains("Nothing, by what could be read.") && md.contains("| 5 sats | not known | NO RANGE | Cannot say. See that it answers. |"), "{md}");
+        assert!(table.contains(",NO RANGE,5,no,,,"), "{table}");
+    }
+
+    #[test]
+    fn moves_into_an_account_that_is_too_low_are_listed_first_and_otherwise_keep_their_order() {
+        let m = |to, amount| Move { from: End::Operator, to: End::Bucket(to), amount, unit: Unit::Sats, becomes: None, how: String::new() };
+        let s = Section { moves: vec![m(0, 1), m(1, 2), m(0, 3), m(1, 4)], ..section() };
+
+        let out = markdown(&[s], &ReportConfig::default(), 0, false);
+
+        let listed: Vec<&str> = out.lines().filter_map(|l| l.split_once("**X: Add ")?.1.split(' ').next()).collect();
+        assert_eq!(listed, ["2", "4", "1", "3"]);
+    }
+
+    #[test]
+    fn what_holds_the_report_up_is_named_by_provider() {
+        let held = Section { waiting: unanswered(&[(true, "a"), (false, "b"), (false, "c")]), ..section() };
+
+        let out = held_up(&[section(), held], 195);
+
+        assert_eq!(out, "tacmon: waiting for x: b, c. After 195 s more the report is made without.");
     }
 
     #[test]
@@ -461,8 +523,9 @@ mod tests {
 
         let [md, table] = first.expect("written");
         let read = (std::fs::read_to_string(&md).expect("md"), std::fs::read_to_string(&table).expect("csv"));
-        let mode = std::fs::metadata(&md).expect("meta").permissions().mode() & 0o777;
+        let mode = |p: &Path| std::fs::metadata(p).expect("meta").permissions().mode() & 0o777;
+        let modes = (mode(&dir), mode(&md), mode(&table));
         std::fs::remove_dir_all(&dir).expect("removed");
-        assert_eq!((read, mode, second.is_err()), (("# md".into(), "a,b".into()), 0o600, true));
+        assert_eq!((read, modes, second.is_err()), (("# md".into(), "a,b".into()), (0o700, 0o600, 0o600), true));
     }
 }

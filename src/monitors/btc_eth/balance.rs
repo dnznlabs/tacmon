@@ -31,7 +31,7 @@ pub struct Facts<'a> {
     pub pool_account: &'a str,
     pub open: Option<usize>,
     pub healthy: bool,
-    pub waiting: bool,
+    pub waiting: Vec<&'static str>,
 }
 
 const MAIN: usize = 0;
@@ -47,7 +47,7 @@ fn to_sats(eth: u128, price: f64) -> u128 {
     (eth as f64 / price) as u128
 }
 
-pub fn section(f: &Facts) -> Section {
+pub fn section(f: Facts) -> Section {
     const EXPLORER: &str = "Set btc_eth.btc_explorer, and see that the explorer answers.";
     let price = f.price.filter(|p| p.is_finite() && *p > 0.0);
     let on = match f.reverse {
@@ -65,6 +65,8 @@ pub fn section(f: &Facts) -> Section {
         Some(_) => Some(unsold),
         None => None,
     };
+    const NO_TERMS: &str = "The provider has not said its terms, which the range comes from. See that it answers.";
+    const NO_PRICE: &str = "The provider has not said its price, which the range comes from. See that it has one, and that btc_eth.log_cmd reads its log.";
     let bucket = |account, address: &str, unit, role, now: Option<u128>, missing, keep, idle| Bucket {
         account,
         address: address.into(),
@@ -73,9 +75,10 @@ pub fn section(f: &Facts) -> Section {
         now: now.map(Held::exactly),
         missing,
         keep,
+        no_range: NO_TERMS,
         idle,
     };
-    let buckets = vec![
+    let mut buckets = vec![
         bucket(
             "Main Bitcoin",
             f.main_address,
@@ -127,6 +130,13 @@ pub fn section(f: &Facts) -> Section {
         ),
     ];
 
+    // these two ranges take the price as well as a side's terms
+    for (i, has_terms) in [(POOL, f.terms.is_some()), (REVERSE, on.is_some())] {
+        if has_terms {
+            buckets[i].no_range = NO_PRICE;
+        }
+    }
+
     let mut moves = Vec::new();
     let mut go = |from, to, amount: u128, unit, becomes, how: String| {
         if amount > 0 {
@@ -173,12 +183,12 @@ pub fn section(f: &Facts) -> Section {
     }
     // with the pool not read there is no telling what it needs, so nothing is called spare
     if gap(POOL).is_some() {
+        // `refill` is `excess` at most, or 0 without a price: this cannot go under zero
         go(End::Bucket(from), End::Operator, excess - refill, Unit::Sats, None, "The private pool needs no more than the moves above give it.".into());
         let over = gap(POOL).map_or(0, |(h, (_, max))| h.amount.saturating_sub(max));
         go(End::Bucket(POOL), End::Operator, over, Unit::Eth, None, "In the Tacit app, signed in with this provider's main key.".into());
     }
 
-    let mut buckets = buckets;
     if f.auto_shield && unshielded > 0 {
         buckets[ETH].idle = "Leave it. The provider puts what is over its gas reserve into the private pool by itself.";
     }
@@ -226,7 +236,7 @@ mod tests {
             pool_account: "0xpool",
             open: Some(0),
             healthy: true,
-            waiting: false,
+            waiting: vec![],
         }
     }
     fn went(s: &Section) -> Vec<(End, End, u128, Option<u128>)> {
@@ -237,7 +247,7 @@ mod tests {
     fn a_provider_in_range_has_nothing_to_do() {
         let (cfg, own, rev) = (ReportConfig::default(), terms(150_000), on());
 
-        let s = section(&facts(&cfg, &own, &rev));
+        let s = section(facts(&cfg, &own, &rev));
 
         assert!(s.moves.is_empty() && s.buckets.iter().all(|b| b.status() == Status::Ok), "{s:?}");
     }
@@ -247,7 +257,7 @@ mod tests {
         let (cfg, own, rev) = (ReportConfig::default(), terms(150_000), on());
         let f = Facts { reverse_sats: Some(500_000), ..facts(&cfg, &own, &rev) };
 
-        let s = section(&f);
+        let s = section(f);
 
         // 0.092 ETH of room is 287,500 sats, of the 400,000 over what is left there
         let from = End::Bucket(REVERSE);
@@ -260,7 +270,7 @@ mod tests {
         let f = Facts { listed: true, reverse_sats: Some(500_000), ..facts(&cfg, &own, &rev) };
         let low = Facts { listed: true, ..facts(&cfg, &own, &rev) };
 
-        let out = (went(&section(&f)), went(&section(&low)));
+        let out = (went(&section(f)), went(&section(low)));
 
         // its largest swap is 0.1 ETH: 312,500 sats
         assert_eq!(out, (vec![], vec![(End::Operator, End::Bucket(REVERSE), 112_500, None)]));
@@ -271,7 +281,7 @@ mod tests {
         let (cfg, own) = (ReportConfig::default(), terms(150_000));
         let f = Facts { main_sats: Some(300_000), reverse_sats: Some(0), ..facts(&cfg, &own, &ReverseSide::Off) };
 
-        let s = section(&f);
+        let s = section(f);
 
         assert_eq!(went(&s), [(End::Bucket(MAIN), End::Bucket(POOL), 200_000, Some(6_400_000))]);
     }
@@ -281,7 +291,7 @@ mod tests {
         let (cfg, own, rev) = (ReportConfig::default(), terms(150_000), on());
         let f = Facts { pool_eth: Some(1_000_000), gas: Some(900_000), ..facts(&cfg, &own, &rev) };
 
-        let s = section(&f);
+        let s = section(f);
 
         assert_eq!(went(&s), [(End::Operator, End::Bucket(POOL), 3_800_000, None), (End::Operator, End::Bucket(ETH), 1_100_000, None)]);
     }
@@ -292,7 +302,7 @@ mod tests {
         let by_itself = Facts { gas: Some(9_000_000), ..facts(&cfg, &own, &rev) };
         let by_hand = Facts { auto_shield: false, ..Facts { gas: Some(9_000_000), ..facts(&cfg, &own, &rev) } };
 
-        let out = (went(&section(&by_itself)), went(&section(&by_hand)));
+        let out = (went(&section(by_itself)), went(&section(by_hand)));
 
         assert_eq!(out, (vec![], vec![(End::Bucket(ETH), End::Bucket(POOL), 7_000_000, None)]));
     }
@@ -303,8 +313,10 @@ mod tests {
         let cases = [None, Some(0.0), Some(f64::NAN)].map(|price| Facts { price, reverse_sats: Some(500_000), ..facts(&cfg, &own, &rev) });
         let unread = Facts { pool_eth: None, reverse_sats: Some(500_000), ..facts(&cfg, &own, &rev) };
 
-        let out: Vec<Section> = cases.iter().chain([&unread]).map(section).collect();
+        let out: Vec<Section> = cases.into_iter().chain([unread]).map(section).collect();
 
-        assert!(out.iter().all(|s| s.moves.is_empty() && s.buckets[POOL].status() == Status::NotRead), "{out:?}");
+        assert!(out.iter().all(|s| s.moves.is_empty()), "{out:?}");
+        assert_eq!(out.iter().map(|s| s.buckets[POOL].status()).collect::<Vec<_>>(), [Status::NoRange, Status::NoRange, Status::NoRange, Status::NotRead]);
+        assert!(out[0].buckets[POOL].no_range.contains("its price"), "{out:?}");
     }
 }

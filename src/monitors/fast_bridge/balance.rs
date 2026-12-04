@@ -33,7 +33,7 @@ pub struct Facts<'a> {
     pub healthy: bool,
     /// `status_cmd` is set and gave no answer.
     pub no_status: bool,
-    pub waiting: bool,
+    pub waiting: Vec<&'static str>,
 }
 
 const MAIN_TAC: usize = 0;
@@ -56,14 +56,26 @@ fn stock(terms: &Terms, log: Option<u128>) -> Option<Held> {
     }
 }
 
-pub fn section(f: &Facts) -> Section {
+pub fn section(f: Facts) -> Section {
     const EXPLORER: &str = "Set fast_bridge.btc_explorer, and see that the explorer answers.";
+    // every range that can be unknown comes from the terms of one side or the other
+    const NO_TERMS: &str = "The provider has not said its terms, which the range comes from. See that it answers.";
     let on = match f.reverse {
         Some(ReverseSide::On { terms, .. }) => Some(terms),
         _ => None,
     };
     let off = f.reverse == Some(&ReverseSide::Off);
-    let bucket = |account, address: &str, unit, role, now, missing, keep| Bucket { account, address: address.into(), unit, role, now, missing, keep, idle: "" };
+    let bucket = |account, address: &str, unit, role, now, missing, keep| Bucket {
+        account,
+        address: address.into(),
+        unit,
+        role,
+        now,
+        missing,
+        keep,
+        no_range: NO_TERMS,
+        idle: "",
+    };
     let reverse_keep = |range| if off { Some((0, 0)) } else { on.map(|_| range) };
     let buckets = vec![
         bucket(
@@ -175,6 +187,7 @@ pub fn section(f: &Facts) -> Section {
         "tacmon's Maint page prints the command. It moves a whole coin, so a little more may go.",
     );
     const PLAIN: &str = "Send plain sats from any Bitcoin wallet.";
+    // `lend` is all of what is short or nothing, by the line that settles it above: this cannot go under zero
     go(End::Operator, End::Bucket(REVERSE_SATS), short(REVERSE_SATS) - lend, Unit::Sats, PLAIN);
     go(End::Operator, End::Bucket(MAIN_SATS), short(MAIN_SATS), Unit::Sats, PLAIN);
     go(End::Operator, End::Bucket(ETH), short(ETH), Unit::Eth, "Send ETH on Ethereum mainnet.");
@@ -241,7 +254,7 @@ mod tests {
             open: Some(0),
             healthy: true,
             no_status: false,
-            waiting: false,
+            waiting: vec![],
         }
     }
     fn went(s: &Section) -> Vec<(End, End, u128)> {
@@ -253,7 +266,7 @@ mod tests {
         let (cfg, own, rev) = (ReportConfig::default(), terms(0), on(t(500)));
         let f = Facts { main_tac: Some(t(4_000)), log_free: Some(t(6)), ..facts(&cfg, &own, &rev) };
 
-        let s = section(&f);
+        let s = section(f);
 
         let main = End::Bucket(MAIN_TAC);
         assert_eq!(went(&s), [(main, End::Bucket(POOL), t(1_994)), (main, End::Bucket(REVERSE_TAC), t(1_400)), (main, End::Operator, t(606))]);
@@ -263,7 +276,7 @@ mod tests {
     fn an_empty_pool_with_nothing_come_in_asks_for_the_least_from_outside() {
         let (cfg, own, rev) = (ReportConfig::default(), terms(0), on(t(500)));
 
-        let s = section(&facts(&cfg, &own, &rev));
+        let s = section(facts(&cfg, &own, &rev));
 
         assert_eq!(went(&s), [(End::Operator, End::Bucket(POOL), t(500))]);
         assert_eq!(s.buckets[POOL].status(), Status::Low);
@@ -273,7 +286,7 @@ mod tests {
     fn a_provider_in_range_has_nothing_to_do() {
         let (cfg, own, rev) = (ReportConfig::default(), terms(t(500)), on(t(500)));
 
-        let s = section(&facts(&cfg, &own, &rev));
+        let s = section(facts(&cfg, &own, &rev));
 
         assert!(s.moves.is_empty() && s.buckets.iter().all(|b| b.status() == Status::Ok), "{s:?}");
     }
@@ -302,9 +315,11 @@ mod tests {
             ..facts(&cfg, &own, &rev)
         };
 
-        let s = section(&f);
+        let s = section(f);
 
-        assert!(s.moves.is_empty() && s.buckets.iter().all(|b| b.status() == Status::NotRead), "{s:?}");
+        let status: Vec<Status> = s.buckets.iter().map(Bucket::status).collect();
+        assert!(s.moves.is_empty(), "{s:?}");
+        assert_eq!((status[MAIN_TAC], &status[POOL..]), (Status::NoRange, &[Status::NotRead; 5][..]));
     }
 
     #[test]
@@ -313,7 +328,7 @@ mod tests {
         let rich = Facts { reverse_sats: Some(4_600), ..facts(&cfg, &own, &rev) };
         let poor = Facts { main_sats: Some(15_000), ..Facts { reverse_sats: Some(4_600), ..facts(&cfg, &own, &rev) } };
 
-        let out = [went(&section(&rich)), went(&section(&poor))];
+        let out = [went(&section(rich)), went(&section(poor))];
 
         let to = End::Bucket(REVERSE_SATS);
         assert_eq!(out, [[(End::Bucket(MAIN_SATS), to, 10_000)], [(End::Operator, to, 10_000)]]);
