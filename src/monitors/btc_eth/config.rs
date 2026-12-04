@@ -33,6 +33,9 @@ pub struct BtcEthConfig {
     /// The reverse side's Bitcoin address, for before that side is on: the log names it once it is, and until then
     /// only a tool with the key can (Tacit's setup prints it). The address to fund to turn ETH→BTC on.
     pub reverse_address: String,
+    /// The Tacit site offers this provider's ETH→BTC side: it does so only for providers it names. The balance report
+    /// then keeps the sats at the reverse address as stock; otherwise it counts them as piling up.
+    pub reverse_listed: bool,
     /// Fees (hundredths of a percent) compared on the Advisor page, beside the provider's own.
     pub fee_ladder_bps: Vec<u64>,
     /// A swap's deadline turns red when it is closer than this.
@@ -67,6 +70,7 @@ impl Default for BtcEthConfig {
             btc_explorer: String::new(),
             pool_account: String::new(),
             reverse_address: String::new(),
+            reverse_listed: false,
             fee_ladder_bps: vec![5, 10, 20, 30, 50, 100, 150, 200],
             deadline_warn_secs: 3600,
             tx_stuck_secs: 1800,

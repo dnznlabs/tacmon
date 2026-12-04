@@ -35,3 +35,7 @@ demo-video: build ## Record docs/demo/demo.gif and demo.mp4 from tacmon --demo (
 .PHONY: backup
 backup: ## Snapshot the provider's swap records: make backup DEST=<dir on another disk>
 	@bash scripts/backup-swaps.sh "$(DEST)"
+
+.PHONY: balance-report
+balance-report: build ## What to keep in each account and what to move: DEST=<dir> writes .md and .csv there
+	@target/release/tacmon --balance-report $(if $(DEST),"$(DEST)")

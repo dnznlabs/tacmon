@@ -2,12 +2,14 @@
 
 use super::{
     advisor::{self, Advice, Cost, Rival},
+    balance,
     config::BtcEthConfig,
     feed::Event,
     ledger::{self, TxRow},
     model::*,
     upkeep::{self, Held, Place},
 };
+use crate::report::{ReportConfig, Section, unanswered};
 use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use std::collections::{HashMap, HashSet, VecDeque};
 
@@ -416,6 +418,45 @@ impl State {
     /// What the provider keeps at its pool account for gas: its own word, or Tacit's default where it does not say.
     pub fn gas_reserve(&self) -> f64 {
         self.refill.and_then(|r| r.gas_reserve_eth).unwrap_or(upkeep::GAS_RESERVE_ETH)
+    }
+
+    /// What each account holds and should, for the balance report.
+    pub fn balances(&self, cfg: &ReportConfig, listed: bool) -> Section {
+        let units = |eth: f64| (eth * 1e8).round() as u128;
+        let sats = |coins: Option<&[Coin]>| Self::held(coins).map(|h| u128::from(h.confirmed));
+        let promised = if self.cap_seen { self.cap.promised } else { 0 };
+        // the books are counted every few minutes, the log's capacity line only when something changes
+        let booked = self.books.as_ref().and_then(|b| b.stock.as_ref()).map(|s| s.eth.saturating_sub(promised));
+        let answers = self.terms.is_some() && self.healthy.is_some() && self.reverse.is_some();
+        let named = !self.id.bitcoin_address.is_empty();
+        let coins = !self.explorer || (self.main_coins.is_some() && (self.reverse_coins.is_some() || !matches!(self.reverse, Some(ReverseSide::On { .. }))));
+        balance::section(balance::Facts {
+            cfg,
+            listed,
+            terms: self.terms.as_ref(),
+            reverse: self.reverse.as_ref(),
+            price: self.price().map(|(p, ..)| p),
+            pool_eth: booked.or(self.free_eth()),
+            main_sats: sats(self.main_coins.as_deref()),
+            reverse_sats: sats(self.reverse_coins.as_deref()).or(self.sats_to_sell().map(|(s, _)| s)),
+            gas: self.eth.or(self.refill.and_then(|r| r.public_eth)).map(units),
+            gas_reserve: units(self.gas_reserve()),
+            min_chunk: units(self.refill.and_then(|r| r.min_chunk_eth).unwrap_or(upkeep::MIN_CHUNK_ETH)),
+            auto_shield: self.refill.and_then(|r| r.auto_shield) == Some(true),
+            main_address: &self.id.bitcoin_address,
+            reverse_address: &self.reverse_address,
+            pool_account: &self.id.pool_account,
+            open: self.swaps_known().then(|| self.swaps.iter().filter(|s| !s.closed()).count()),
+            healthy: self.healthy == Some(true),
+            // the explorer and the RPC are asked about what the log names: until it has, it is the log that is waited for
+            waiting: unanswered(&[
+                (answers, "the provider (lp_url)"),
+                (named, "its start line in the log (log_cmd)"),
+                (self.swaps_known(), "its swap records (data_dir)"),
+                (coins || !named, "the Bitcoin explorer (btc_explorer)"),
+                (!self.shows_eth || self.eth.is_some() || !named, "the Ethereum RPC (eth_rpc)"),
+            ]),
+        })
     }
 
     /// The Maintenance page's steps.

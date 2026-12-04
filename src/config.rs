@@ -2,6 +2,7 @@
 //! `[shared]` holds what monitors would otherwise each be told the same.
 
 use crate::monitors::{btc_eth::BtcEthConfig, fast_bridge::FastBridgeConfig, prover::ProverConfig};
+use crate::report::ReportConfig;
 use crate::shell::theme::{Icons, Meter};
 use anyhow::{Context, Result};
 use serde::{Deserialize, Serialize};
@@ -15,6 +16,7 @@ pub struct Config {
     pub theme: ThemeConfig,
     pub host: HostConfig,
     pub shared: SharedConfig,
+    pub report: ReportConfig,
     pub fast_bridge: FastBridgeConfig,
     pub btc_eth: BtcEthConfig,
     pub prover: ProverConfig,
@@ -85,6 +87,7 @@ impl Default for Config {
             theme: ThemeConfig::default(),
             host: HostConfig::default(),
             shared: SharedConfig::default(),
+            report: ReportConfig::default(),
             fast_bridge: FastBridgeConfig::default(),
             btc_eth: BtcEthConfig::default(),
             prover: ProverConfig::default(),
