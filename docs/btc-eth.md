@@ -175,6 +175,7 @@ FB_LP_KEY=$(cat <data_dir>/provider.key) node tools/fastbridge-lp-shield.mjs <ET
 sudo systemctl stop <unit> && { node fastbridge-lp/setup.mjs --data <data_dir> --port <port> --no-start; sudo systemctl start <unit>; }
 ${EDITOR:-nano} <data_dir>/config.json && sudo systemctl restart <unit>  # change the fee or the sizes
 DATA_DIR=<data_dir> make backup DEST=<another disk>                      # from the tacmon checkout
+make update-tacit                                                        # from the tacmon checkout: update tacit where the units run it, and restart
 ```
 
 The first three run from a tacit checkout, as the user the provider runs as. Setup reads the key file itself; the

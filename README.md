@@ -171,6 +171,7 @@ make run            # Run tacmon against the services on this machine
 make demo           # Run tacmon on made-up data
 make demo-video     # Record docs/demo/ (GIF and MP4) from the demo
 make backup DEST=…  # Snapshot the provider's swap records to another disk (scripts/backup-swaps.sh)
+make update-tacit   # Update the tacit checkout the provider units run from, and restart them
 make balance-report # What to keep in each account and what to move; DEST=<dir> writes .md and .csv there
 make audit-checks   # Security checks: advisories, licences, sources, unsafe, clippy, tests
 make audit          # The checks, then adversarial reviews, reconciled into audits/<date>/AUDIT.md

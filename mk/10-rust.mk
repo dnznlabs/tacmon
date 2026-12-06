@@ -36,6 +36,10 @@ demo-video: build ## Record docs/demo/demo.gif and demo.mp4 from tacmon --demo (
 backup: ## Snapshot the provider's swap records: make backup DEST=<dir on another disk>
 	@bash scripts/backup-swaps.sh "$(DEST)"
 
+.PHONY: update-tacit
+update-tacit: ## Update the tacit checkout the provider units run from, and restart them (YES=1 does not ask)
+	@bash scripts/update-tacit.sh
+
 .PHONY: balance-report
 balance-report: build ## What to keep in each account and what to move: DEST=<dir> writes .md and .csv there
 	@target/release/tacmon --balance-report $(if $(DEST),"$(DEST)")

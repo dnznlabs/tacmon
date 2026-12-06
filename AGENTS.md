@@ -52,6 +52,7 @@ For anyone changing this repo, human or agent.
 | `src/monitors/prover/` | the prover monitor, in the same shape less what only a provider has: `model`, `ports`, `adapters/`, `feed`, `state`, `ui` |
 | `scripts/helpers/fast-bridge` | runs tacit's upkeep tools with the provider's key: the one file here that handles a key |
 | `scripts/backup-swaps.sh` | snapshots a provider's swap records: the one piece of state a provider cannot lose |
+| `scripts/update-tacit.sh` | updates the tacit checkout the provider units run from (their `WorkingDirectory`) to `origin/main` and restarts them |
 | `SECURITY.md` | the threat model and the numbered claims the reviews attack |
 | `audits/` | the review method, the scope, the prompts and one directory per past review |
 | `deny.toml` | what the dependency tree is held to |
@@ -63,6 +64,7 @@ For anyone changing this repo, human or agent.
 - `target/release/tacmon --snapshot [monitor/]<page>` draws one page to stdout as plain text: the way to check a page without a terminal. Add `--demo` for fixed data. `--snapshot splash` prints the start screen.
 - `tacmon --balance-report [DIR]` (`make balance-report DEST=…`) prints what to keep in each provider account and what to move, or writes it as `.md` and `.csv`. Add `--demo` for fixed data.
 - `tacmon --print-config > config.example.toml` after changing a default.
+- `make update-tacit` updates the tacit checkout the provider units run from and restarts them, after asking. It changes a service, so an agent runs it only when asked.
 - `make audit-checks` runs the security checks with one right answer; `make audit` adds the adversarial reviews and writes `audits/<date>/AUDIT.md`.
 
 ## Audits

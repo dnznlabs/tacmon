@@ -207,6 +207,11 @@ Run `tacmon` as the same user. With the unit named `tacit-fastbridge-lp`, the da
 - **The machine must stay up.** A provider that is off when a swap needs it loses that swap's funds. A laptop
   that sleeps, or a virtual machine on one, is not a place for this.
 - **Back up the swap records**, to another disk: `make backup DEST=<dir>` in this repo, on a timer.
+- **To update tacit**, run `make update-tacit` in this repo. It updates the checkout the unit runs from, its
+  `WorkingDirectory`, to `origin/main` and restarts the units, after asking. Pulling any other copy of tacit changes
+  nothing the provider runs. Code that is too old shows up in the log as "the ad is from an older provider", and the
+  provider is left off the boards until it is updated. Upstream says a restart keeps the swap records, so open swaps
+  carry on.
 - **To change a setting**, edit `/etc/tacit-fastbridge-lp/config.json` and
   `sudo systemctl restart tacit-fastbridge-lp`. Look that no swap is open first, and read the terms back
   afterwards: `curl -s localhost:8787/info`, and `/reverse/info` with that side on.
